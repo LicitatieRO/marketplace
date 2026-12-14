@@ -128,6 +128,11 @@ BEGIN
     RAISE EXCEPTION 'Staff accounts cannot be deleted here' USING ERRCODE = 'P0003';
   END IF;
 
+  IF app.account_delete_eligibility(p_user_id) IS NOT NULL THEN
+    RAISE EXCEPTION 'Account delete blocked by active marketplace obligations'
+      USING ERRCODE = 'P0004';
+  END IF;
+
   PERFORM app.account_delete_release_invites(p_user_id);
 
   DELETE FROM app.favorites AS f WHERE f.user_id = p_user_id;

@@ -93,7 +93,7 @@ try {
  assert.equal(lockedAudit.rows[0].n,1,'exactly one verify_locked audit row after parallel MFA attempts');
  await pool.query('DELETE FROM app.audit_events WHERE actor_id=$1',[mfaUser]);
  await pool.query('DELETE FROM app.mfa_verify_factor_limits WHERE user_id=$1',[mfaUser]);
- await pool.query('DELETE FROM app.mfa_verify_ip_limits WHERE client_ip=$1::inet',['203.0.113.99']);
+ await pool.query('DELETE FROM app.mfa_verify_ip_limits WHERE user_id=$1 AND factor_id=$2 AND client_ip=$3::inet',[mfaUser,mfaFactor,'203.0.113.99']);
  await pool.query('DELETE FROM auth.users WHERE id=$1',[mfaUser]);
  console.log('PASS: ten parallel MFA verify limiter attempts yield five allowed and one verify_locked audit row');
  // Hold the shared property row until both real sessions are observed waiting.

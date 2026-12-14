@@ -203,39 +203,48 @@ export function TourProvider({ children }: { children: ReactNode }) {
     if (state.status !== "running" || state.tour !== "buyer") return;
     tourListingPromiseRef.current = prefetchBuyerTourListingId((id) => {
       tourListingIdRef.current = id;
-      setBuyerTourListingEpoch((n) => n + 1);
     });
   }, [state.status, state.tour]);
 
+  const primeBuyerTourListing = useCallback(() => {
+    tourListingIdRef.current = TOUR_DEMO_LISTING_ID;
+    return prefetchBuyerTourListingId((id) => {
+      tourListingIdRef.current = id;
+    }).then(() => {
+      setBuyerTourListingEpoch((n) => n + 1);
+    });
+  }, []);
+
   const startTour = useCallback(
     (tour: TourKind, stepIndex = 0) => {
-      tourListingIdRef.current = TOUR_DEMO_LISTING_ID;
-      if (tour === "buyer") {
-        tourListingPromiseRef.current = prefetchBuyerTourListingId((id) => {
-          tourListingIdRef.current = id;
-          setBuyerTourListingEpoch((n) => n + 1);
-        });
-      }
       returnFocusRef.current =
         document.activeElement instanceof HTMLElement
           ? document.activeElement
           : null;
       clearTourResume();
       refreshStorage();
-      dispatch({ type: "START", tour, stepIndex });
+      const launch = () => dispatch({ type: "START", tour, stepIndex });
+      if (tour === "buyer") {
+        tourListingPromiseRef.current = primeBuyerTourListing().then(launch);
+        return;
+      }
+      launch();
     },
-    [refreshStorage],
+    [primeBuyerTourListing, refreshStorage],
   );
 
   const resumeTour = useCallback(() => {
     const saved = readTourStorage();
     if (!saved.resume) return;
+    if (saved.resume.tour === "buyer") {
+      tourListingPromiseRef.current = primeBuyerTourListing();
+    }
     dispatch({
       type: "RESUME",
       tour: saved.resume.tour,
       stepIndex: saved.resume.step,
     });
-  }, []);
+  }, [primeBuyerTourListing]);
 
   const endTour = useCallback(() => {
     persistSkip();
@@ -442,7 +451,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
 
       const selectors = buildTargetSelectors(step, pathname);
       const waitMs =
-        step.id === "B7" || step.id === "B8" ? 12_000 : undefined;
+        step.id === "B7" || step.id === "B8" ? 20_000 : undefined;
       const result = await waitForTarget(selectors, waitMs);
       if (cancelled) return;
       if (!result.ok) {

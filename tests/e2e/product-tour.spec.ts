@@ -219,7 +219,11 @@ test.describe("buyer product tour", () => {
 
   test("B8 spotlight and Next control fit 1280x800 viewport", async ({
     page,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== "desktop",
+      "1280×800 spotlight layout is validated on the desktop project only",
+    );
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1280, height: 800 });
     await advanceBuyerTourTo(page, "B8");
@@ -230,7 +234,7 @@ test.describe("buyer product tour", () => {
       );
     });
     await expect(page.getByTestId("cookie-consent-banner")).toBeVisible();
-  await expectStepReady(page);
+    await expectStepReady(page);
     const facts = page.locator('[data-tour="listing-detail-facts"]');
     await expect(facts).toBeVisible();
     const spotlight = page.locator(".tour-spotlight");

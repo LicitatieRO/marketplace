@@ -200,8 +200,8 @@ try {
   if(sellerRacers)await sellerRacers;
   sellerLocker.release();
   await pool.query('DELETE FROM app.idempotency WHERE actor_id=$1',[sellerDelete]);
-  await pool.query('DELETE FROM app.auctions WHERE property_id=$1',[sellerProp.id]);
   await pool.query('UPDATE app.listings SET auction_id=NULL WHERE property_id=$1',[sellerProp.id]);
+  await pool.query('DELETE FROM app.auctions WHERE property_id=$1',[sellerProp.id]);
   await pool.query('DELETE FROM app.listings WHERE property_id=$1',[sellerProp.id]);
   await pool.query('DELETE FROM app.properties WHERE id=$1',[sellerProp.id]);
   await pool.query('DELETE FROM auth.users WHERE id=$1',[sellerDelete]);

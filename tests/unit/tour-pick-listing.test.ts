@@ -25,6 +25,15 @@ function listing(partial: Partial<Listing> & { id: string }): Listing {
     image_urls: [],
     tenancy_status: "vacant",
     status: "active",
+    auction_id: null,
+    auction_mode: null,
+    auction_access: null,
+    starts_at: null,
+    ends_at: null,
+    current_bid_minor: null,
+    bid_count: 0,
+    min_increment_minor: null,
+    starting_price_minor: null,
     ...partial,
   };
 }

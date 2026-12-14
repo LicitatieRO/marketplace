@@ -183,5 +183,9 @@ export const demoListings: Listing[] = homes.flatMap((home, index) =>
     min_increment_minor: index === 0 && transaction === "sale" ? 100000 : null,
     starting_price_minor:
       index === 0 && transaction === "sale" ? 19900000 : null,
+    tour_url:
+      index === 0 && transaction === "sale"
+        ? "https://kuula.co/share/collection/demo123"
+        : undefined,
   })),
 );

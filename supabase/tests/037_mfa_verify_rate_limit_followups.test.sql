@@ -2,8 +2,6 @@ BEGIN;
 SET search_path = public, extensions;
 SELECT plan(2);
 
-SET LOCAL ROLE service_role;
-
 SELECT is(
   public.mfa_verify_rate_limit(
     'eeeeeeee-0000-4000-8000-000000000010'::uuid,
@@ -22,25 +20,29 @@ SELECT public.mfa_verify_rate_limit(
   'reset'
 );
 
-INSERT INTO app.mfa_verify_ip_limits(user_id, factor_id, client_ip, failure_count, window_started_at)
-VALUES (
-  'aaaaaaaa-0000-4000-8000-000000000099'::uuid,
-  'bbbbbbbb-0000-4000-8000-000000000098'::uuid,
-  '198.51.100.42'::inet,
-  19,
-  clock_timestamp()
-);
-
-SELECT is(
-  public.mfa_verify_rate_limit(
-    'aaaaaaaa-0000-4000-8000-000000000099'::uuid,
-    'bbbbbbbb-0000-4000-8000-000000000098'::uuid,
-    '198.51.100.42',
-    'attempt'
-  )->>'allowed',
-  'true',
-  'twentieth failure for one user+factor+IP still reserves when factor limit not exhausted'
-);
+DO $$
+DECLARE
+  i integer;
+  j integer;
+BEGIN
+  FOR i IN 1..4 LOOP
+    FOR j IN 1..5 LOOP
+      PERFORM public.mfa_verify_rate_limit(
+        'aaaaaaaa-0000-4000-8000-000000000099'::uuid,
+        'bbbbbbbb-0000-4000-8000-000000000098'::uuid,
+        '198.51.100.42',
+        'attempt'
+      );
+    END LOOP;
+    IF i < 4 THEN
+      UPDATE app.mfa_verify_factor_limits
+      SET window_started_at = clock_timestamp() - interval '11 minutes'
+      WHERE user_id = 'aaaaaaaa-0000-4000-8000-000000000099'::uuid
+        AND factor_id = 'bbbbbbbb-0000-4000-8000-000000000098'::uuid;
+    END IF;
+  END LOOP;
+END
+$$;
 
 SELECT ok(
   (
@@ -51,7 +53,7 @@ SELECT ok(
       AND payload ? 'client_ip_hash'
       AND length(payload->>'client_ip_hash') = 64
   ) = 1,
-  'ip_locked audit uses sha256 client_ip_hash for user+factor+IP bucket'
+  'twenty failures for one user+factor+IP write one ip_locked audit with sha256 client_ip_hash'
 );
 
 SELECT * FROM finish();

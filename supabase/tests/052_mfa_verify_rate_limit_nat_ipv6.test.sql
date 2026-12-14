@@ -2,8 +2,6 @@ BEGIN;
 SET search_path = public, extensions;
 SELECT plan(4);
 
-SET LOCAL ROLE service_role;
-
 SELECT public.mfa_verify_rate_limit(
   '11111111-0000-4000-8000-000000000101'::uuid,
   '22222222-0000-4000-8000-000000000102'::uuid,

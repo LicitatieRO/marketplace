@@ -3,25 +3,28 @@ SET search_path = public, extensions;
 SELECT plan(8);
 
 SELECT ok(
-  position('lock_marketplace_user' in substring(pg_get_functiondef('public.start_auction(uuid,text,text,timestamptz,timestamptz,bigint,bigint)'::regprocedure) from 'BEGIN'))
-    < position('FROM app.properties' in substring(pg_get_functiondef('public.start_auction(uuid,text,text,timestamptz,timestamptz,bigint,bigint)'::regprocedure) from 'BEGIN')),
+  strpos(pg_get_functiondef('public.start_auction(uuid,text,text,timestamptz,timestamptz,bigint,bigint)'::regprocedure), 'lock_marketplace_user') > 0
+    AND strpos(pg_get_functiondef('public.start_auction(uuid,text,text,timestamptz,timestamptz,bigint,bigint)'::regprocedure), 'lock_marketplace_user')
+      < strpos(pg_get_functiondef('public.start_auction(uuid,text,text,timestamptz,timestamptz,bigint,bigint)'::regprocedure), 'FROM app.properties'),
   'start_auction locks profiles before properties'
 );
 
 SELECT ok(
-  position('lock_marketplace_user' in substring(pg_get_functiondef('public.create_property(text,text,text,text,text,integer,integer,integer,integer,bigint,bigint,text[],text,double precision,double precision)'::regprocedure) from 'BEGIN')) > 0,
+  strpos(pg_get_functiondef('public.create_property(text,text,text,text,text,integer,integer,integer,integer,bigint,bigint,text[],text,double precision,double precision)'::regprocedure), 'lock_marketplace_user') > 0,
   'create_property (listing publish) acquires marketplace user lock'
 );
 
 SELECT ok(
-  position('lock_marketplace_user' in substring(pg_get_functiondef('public.update_property(uuid,text,text,text,text,text,integer,integer,integer,integer,bigint,bigint,text[],text,double precision,double precision)'::regprocedure) from 'BEGIN'))
-    < position('FROM app.properties' in substring(pg_get_functiondef('public.update_property(uuid,text,text,text,text,text,integer,integer,integer,integer,bigint,bigint,text[],text,double precision,double precision)'::regprocedure) from 'BEGIN')),
+  strpos(pg_get_functiondef('public.update_property(uuid,text,text,text,text,text,integer,integer,integer,integer,bigint,bigint,text[],text,double precision,double precision)'::regprocedure), 'lock_marketplace_user') > 0
+    AND strpos(pg_get_functiondef('public.update_property(uuid,text,text,text,text,text,integer,integer,integer,integer,bigint,bigint,text[],text,double precision,double precision)'::regprocedure), 'lock_marketplace_user')
+      < strpos(pg_get_functiondef('public.update_property(uuid,text,text,text,text,text,integer,integer,integer,integer,bigint,bigint,text[],text,double precision,double precision)'::regprocedure), 'FROM app.properties'),
   'update_property locks profiles before properties'
 );
 
 SELECT ok(
-  position('lock_marketplace_user' in substring(pg_get_functiondef('public.prepare_property_promo(uuid,uuid,uuid,text)'::regprocedure) from 'BEGIN'))
-    < position('FROM app.properties' in substring(pg_get_functiondef('public.prepare_property_promo(uuid,uuid,uuid,text)'::regprocedure) from 'BEGIN')),
+  strpos(pg_get_functiondef('public.prepare_property_promo(uuid,uuid,uuid,text)'::regprocedure), 'lock_marketplace_user') > 0
+    AND strpos(pg_get_functiondef('public.prepare_property_promo(uuid,uuid,uuid,text)'::regprocedure), 'lock_marketplace_user')
+      < strpos(pg_get_functiondef('public.prepare_property_promo(uuid,uuid,uuid,text)'::regprocedure), 'FROM app.properties'),
   'prepare_property_promo locks profiles before properties'
 );
 

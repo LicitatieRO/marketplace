@@ -1,6 +1,6 @@
 BEGIN;
 SET search_path = public, extensions;
-SELECT plan(20);
+SELECT plan(21);
 
 SELECT ok(
   has_schema_privilege('service_role', 'app', 'USAGE'),
@@ -305,6 +305,18 @@ UPDATE app.reservations
 SET buyer_id = current_setting('test.prepare_res')::uuid
 WHERE id = 'a1720110-0000-4000-8000-000000000030';
 
+INSERT INTO app.mfa_verify_ip_limits (
+  user_id,
+  factor_id,
+  client_ip,
+  failure_count
+) VALUES (
+  current_setting('test.prepare_clean')::uuid,
+  'a1720200-0000-4000-8000-000000000099',
+  '203.0.113.10'::inet,
+  1
+);
+
 SET LOCAL ROLE service_role;
 SELECT lives_ok(
   format(
@@ -321,6 +333,15 @@ SELECT lives_ok(
   'prepare succeeds for user with no activity rows'
 );
 RESET ROLE;
+
+SELECT ok(
+  NOT EXISTS (
+    SELECT 1
+    FROM app.mfa_verify_ip_limits
+    WHERE user_id = current_setting('test.prepare_clean')::uuid
+  ),
+  'prepare deletes MFA verify IP limit rows for user'
+);
 
 SELECT is(
   (

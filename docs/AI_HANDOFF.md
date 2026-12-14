@@ -57,12 +57,12 @@ No product PRs were open on `main` after #103 merged. Re-list with GitHub before
 
 ## Next migration / pgTAP numbers
 
-`supabase/migrations/` ends at `202612140049_account_delete_history_anonymize.sql` (…048 REPES RPC filter, 049 account-delete anonymise). `supabase/tests/` ends at `052_account_delete_prepare.test.sql` (…051 REPES categories, 052 account-delete prepare).
+`supabase/migrations/` ends at `202612140051_account_delete_history_anonymize.sql` (050 MFA IP per-user NAT, 051 account-delete anonymise). `supabase/tests/` ends at `054_account_delete_prepare.test.sql` (053 MFA NAT IPv6, 054 account-delete prepare).
 
-- **Next migration: `050`**
-- **Next pgTAP: `053`**
+- **Next migration: `052`**
+- **Next pgTAP: `055`**
 
-Account self-delete (#172): migration `049` grants `service_role` `USAGE` on schema `app`, adds tombstone profile + `account_delete_prepare`, and limits eligibility to active blockers (historical bids/reservations anonymised, not hard-deleted).
+Account self-delete (#172): migration `051` grants `service_role` `USAGE` on schema `app`, adds tombstone + atomic `account_delete_prepare` (incl. `mfa_verify_ip_limits` purge), eligibility blocks active obligations only.
 
 ## Merge rule and process
 

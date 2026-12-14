@@ -145,6 +145,9 @@ BEGIN
   DELETE FROM app.mfa_verify_factor_limits AS m
   WHERE m.user_id = p_user_id;
 
+  DELETE FROM app.mfa_verify_ip_limits AS i
+  WHERE i.user_id = p_user_id;
+
   FOR v_conv IN
     SELECT c.id
     FROM app.conversations AS c

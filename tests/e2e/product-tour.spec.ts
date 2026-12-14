@@ -254,6 +254,14 @@ test.describe("buyer product tour", () => {
     expect(nextBox!.x + nextBox!.width).toBeLessThanOrEqual(viewport.width);
     expect(nextBox!.y).toBeGreaterThanOrEqual(0);
     expect(nextBox!.x).toBeGreaterThanOrEqual(0);
+    await expect(page.getByTestId("tour-back")).toBeVisible();
+    const dialog = page.getByTestId("tour-dialog");
+    const dialogBox = await dialog.boundingBox();
+    const banner = page.getByTestId("cookie-consent-banner");
+    const bannerBox = await banner.boundingBox();
+    expect(dialogBox).not.toBeNull();
+    expect(bannerBox).not.toBeNull();
+    expect(boxesIntersect(dialogBox!, bannerBox!)).toBe(false);
   });
 });
 
@@ -269,7 +277,9 @@ test.describe("owner product tour", () => {
     if (await switcher.count()) {
       await expect(switcher).toBeVisible();
     } else {
-      await expect(page.locator('[data-tour="account-entry"]')).toHaveCount(1);
+      await expect(page.locator('[data-tour="account-entry"]:visible')).toHaveCount(
+        1,
+      );
     }
     await page.getByTestId("tour-skip").click();
     await expect(page).not.toHaveURL(/tab=owner/);

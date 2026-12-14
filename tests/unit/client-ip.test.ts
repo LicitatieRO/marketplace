@@ -71,6 +71,34 @@ describe('trustedClientIp', () => {
   });
 });
 
+describe('mfaVerifyRateLimitIpBucket', () => {
+  it('maps IPv6 variants in the same /64 to one inet bucket', async () => {
+    vi.resetModules();
+    const { mfaVerifyRateLimitIpBucket } = await import('@/lib/server/client-ip');
+    const variants = [
+      '2001:0db8:85a3:0000:8a2e:0370:7334:0000',
+      '2001:db8:85a3::7334',
+      '2001:db8:85a3:0:8a2e:0370:7334:0000',
+    ];
+    const buckets = new Set(variants.map((ip) => mfaVerifyRateLimitIpBucket(ip)));
+    expect(buckets.size).toBe(1);
+    expect(buckets.values().next().value).toBe('2001:db8:85a3::');
+  });
+
+  it('keeps distinct /64 buckets separate', async () => {
+    vi.resetModules();
+    const { mfaVerifyRateLimitIpBucket } = await import('@/lib/server/client-ip');
+    expect(mfaVerifyRateLimitIpBucket('2001:db8:85a3:0::1')).toBe('2001:db8:85a3::');
+    expect(mfaVerifyRateLimitIpBucket('2001:db8:85a3:1::1')).toBe('2001:db8:85a3:1::');
+  });
+
+  it('maps IPv4-mapped IPv6 to the underlying IPv4 bucket', async () => {
+    vi.resetModules();
+    const { mfaVerifyRateLimitIpBucket } = await import('@/lib/server/client-ip');
+    expect(mfaVerifyRateLimitIpBucket('::ffff:203.0.113.44')).toBe('203.0.113.44');
+  });
+});
+
 describe('rateLimitIpKeyMaterial', () => {
   it('maps IPv6 variants in the same /64 to one stable key', async () => {
     vi.resetModules();

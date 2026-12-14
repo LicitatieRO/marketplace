@@ -1,6 +1,12 @@
 import 'server-only';
+import { mfaVerifyRateLimitIpBucket } from '@/lib/server/client-ip';
 import { isServiceRoleConfigured } from '@/lib/server/notifications-db';
 import { serviceRoleClient } from '@/lib/server/service-role';
+
+export function mfaVerifyRateLimitClientIpArgument(clientIp: string | null): string {
+  if (!clientIp) return '';
+  return mfaVerifyRateLimitIpBucket(clientIp) ?? '';
+}
 
 const MFA_VERIFY_DENIED = 'Invalid or expired authenticator code.';
 const MFA_VERIFY_UNAVAILABLE =
@@ -24,7 +30,7 @@ async function mfaRateCall(
   const { data, error } = await db.rpc('mfa_verify_rate_limit', {
     p_user_id: userId,
     p_factor_id: factorId,
-    p_client_ip: clientIp ?? '',
+    p_client_ip: mfaVerifyRateLimitClientIpArgument(clientIp),
     p_operation: operation,
   });
   if (error) {

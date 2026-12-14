@@ -72,7 +72,34 @@ describe('mfa verify rate limit helpers', () => {
         'not-a-valid-ip',
       ),
     ).resolves.toBe('allowed');
-    expect(rpcCalls.at(-1)?.p_client_ip).toBe('not-a-valid-ip');
+    expect(rpcCalls.at(-1)?.p_client_ip).toBe('');
+  });
+
+  it('buckets rotating IPv6 addresses in the same /64 into one MFA IP argument', async () => {
+    const { mfaVerifyReserveAttempt } = await import('@/lib/server/mfa-verify-rate-limit');
+    const uid = '10000000-0000-4000-8000-000000000003';
+    const fid = '20000000-0000-4000-8000-000000000004';
+    await mfaVerifyReserveAttempt(uid, fid, '2001:db8:85a3:0:8a2e:1111:2222:3333');
+    await mfaVerifyReserveAttempt(uid, fid, '2001:db8:85a3:0:8a2e:4444:5555:6666');
+    const ips = rpcCalls.map((c) => c.p_client_ip).filter(Boolean);
+    expect(new Set(ips).size).toBe(1);
+    expect(ips[0]).toBe('2001:db8:85a3::');
+  });
+
+  it('sends distinct MFA IP buckets for different IPv6 /64 prefixes', async () => {
+    const { mfaVerifyReserveAttempt } = await import('@/lib/server/mfa-verify-rate-limit');
+    await mfaVerifyReserveAttempt(
+      '10000000-0000-4000-8000-000000000005',
+      '20000000-0000-4000-8000-000000000006',
+      '2001:db8:85a3:0::1',
+    );
+    await mfaVerifyReserveAttempt(
+      '10000000-0000-4000-8000-000000000005',
+      '20000000-0000-4000-8000-000000000006',
+      '2001:db8:85a3:1::1',
+    );
+    const ips = rpcCalls.map((c) => c.p_client_ip);
+    expect(new Set(ips)).toEqual(new Set(['2001:db8:85a3::', '2001:db8:85a3:1::']));
   });
 
   it('still applies factor limit when client IP is absent', async () => {

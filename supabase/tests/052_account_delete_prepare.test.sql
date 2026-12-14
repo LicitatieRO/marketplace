@@ -1,6 +1,6 @@
 BEGIN;
 SET search_path = public, extensions;
-SELECT plan(17);
+SELECT plan(16);
 
 SELECT ok(
   has_schema_privilege('service_role', 'app', 'USAGE'),

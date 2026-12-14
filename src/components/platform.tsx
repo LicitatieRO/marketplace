@@ -269,6 +269,7 @@ export function PlatformProvider({
             </Link>
             <Link
               href={effectiveViewer ? "/workspace" : "/account"}
+              data-tour="account-entry"
               onClick={() => setMenu(false)}
             >
               {effectiveViewer

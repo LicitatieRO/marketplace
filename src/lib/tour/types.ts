@@ -11,7 +11,6 @@ export type TourDataTourTarget =
   | "listing-card"
   | "listing-card-auction"
   | "listing-detail-facts"
-  | "listing-virtual-tour"
   | "nav-map"
   | "map-surface"
   | "map-consent-accept"

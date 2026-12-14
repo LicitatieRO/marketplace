@@ -21,6 +21,22 @@ export type WaitForTargetResult =
   | { ok: true; element: Element; selector: string }
   | { ok: false; reason: "timeout" | "missing" };
 
+function isElementVisible(el: Element): boolean {
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+}
+
+function tryFind(
+  selectors: string[],
+): { element: Element; selector: string } | null {
+  for (const raw of selectors) {
+    const sel = selectorForTourTarget(raw);
+    const el = document.querySelector(sel);
+    if (el && isElementVisible(el)) return { element: el, selector: sel };
+  }
+  return null;
+}
+
 export function waitForTarget(
   selectors: string[],
   timeoutMs: number = TOUR_TARGET_WAIT_MS,
@@ -28,23 +44,25 @@ export function waitForTarget(
   if (typeof document === "undefined") {
     return Promise.resolve({ ok: false, reason: "missing" });
   }
+  if (selectors.length === 0) {
+    return Promise.resolve({ ok: false, reason: "missing" });
+  }
 
-  const tryFind = (): { element: Element; selector: string } | null => {
-    for (const raw of selectors) {
-      const sel = selectorForTourTarget(raw);
-      const el = document.querySelector(sel);
-      if (el) return { element: el, selector: sel };
-    }
-    return null;
-  };
+  const primary = selectors[0]!;
+  const fallbacks = selectors.slice(1);
+  const primaryOnlyMs = Math.min(
+    timeoutMs,
+    Math.max(2_500, Math.floor(timeoutMs * 0.75)),
+  );
 
-  const hit = tryFind();
-  if (hit) {
-    return Promise.resolve({ ok: true, ...hit });
+  const immediate = tryFind([primary]);
+  if (immediate) {
+    return Promise.resolve({ ok: true, ...immediate });
   }
 
   return new Promise((resolve) => {
     let settled = false;
+    const started = Date.now();
     const finish = (result: WaitForTargetResult) => {
       if (settled) return;
       settled = true;
@@ -55,10 +73,14 @@ export function waitForTarget(
     };
 
     const tick = () => {
-      const found = tryFind();
-      if (found) {
-        finish({ ok: true, ...found });
+      const elapsed = Date.now() - started;
+      if (elapsed < primaryOnlyMs || fallbacks.length === 0) {
+        const found = tryFind([primary]);
+        if (found) finish({ ok: true, ...found });
+        return;
       }
+      const found = tryFind(selectors);
+      if (found) finish({ ok: true, ...found });
     };
 
     const observer = new MutationObserver(tick);

@@ -117,13 +117,15 @@ export const BUYER_TOUR_STEPS: TourStepDefinition[] = [
     fallbackTargets: [
       '[data-testid="map-guest-bid-login"]',
       '[data-testid="map-card-scheduled-copy"]',
+      '[data-testid^="map-list-card-"]',
+      '[data-testid="listings-map-mobile-toggle"]',
     ],
-    titleRo: "Licitează în siguranță",
-    titleEn: "Bid safely",
+    titleRo: "Licitație simulată",
+    titleEn: "Try a simulated bid",
     bodyRo:
-      "Vezi pasul minim și timpul rămas. Orice ofertă cere o confirmare; nimic nu se trimite singur.",
+      "Vezi pasul minim și timpul rămas. E POC: confirmi oferta, dar nu se mișcă bani reali.",
     bodyEn:
-      "See the minimum step and time left. Every bid asks you to confirm, and nothing is sent automatically.",
+      "See the minimum step and time left. It is a POC: you confirm a bid, but no real money moves.",
     placement: "left",
     mobilePlacement: "sheet",
     action: "optional",
@@ -133,13 +135,12 @@ export const BUYER_TOUR_STEPS: TourStepDefinition[] = [
     tour: "buyer",
     route: TOUR_LISTING_ROUTE,
     target: "listing-detail-facts",
-    fallbackTargets: ["listing-virtual-tour", "offer-panel"],
     titleRo: "Detalii și transparență",
     titleEn: "Details and transparency",
     bodyRo:
-      "EUR/m², documente după calificare (simulare) și tur 360° la cerere. Panoul de oferte arată cronometrul server.",
+      "EUR/m², documente după calificare (simulare) și tur 360° la cerere, în același bloc.",
     bodyEn:
-      "EUR/m², post-qualification documents (simulated), and an on-demand 360° tour. The bid panel shows the server clock.",
+      "EUR/m², post-qualification documents (simulated), and an on-demand 360° tour, in one block.",
     placement: "left",
     mobilePlacement: "sheet",
     action: "optional",
@@ -158,6 +159,7 @@ export const BUYER_TOUR_STEPS: TourStepDefinition[] = [
     placement: "bottom",
     mobilePlacement: "sheet",
     action: "optional",
+    fallbackTargets: ["persona-switcher", "account-entry"],
     handoffOwnerTour: true,
   },
 ];

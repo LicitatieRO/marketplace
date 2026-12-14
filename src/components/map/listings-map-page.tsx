@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Settings2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   parseCatalogueMapFilters,
@@ -89,6 +90,7 @@ export function ListingsMapPage({
   const [mobileView, setMobileView] =
     useState<ListingsMapView>(initialMobileView);
   const [listings, setListings] = useState<MapListing[]>([]);
+  const searchParams = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [searchOnMove, setSearchOnMove] = useState(true);
@@ -248,7 +250,7 @@ export function ListingsMapPage({
     [],
   );
 
-  /* eslint-disable react-hooks/set-state-in-effect -- mount-only URL hydration */
+  /* eslint-disable react-hooks/set-state-in-effect -- URL hydration */
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const listing = parseListingsMapListingId(params.get("listing"));
@@ -258,6 +260,16 @@ export function ListingsMapPage({
     void fetchListings(DEFAULT_BBOX);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const listing = parseListingsMapListingId(searchParams.get("listing"));
+    if (listing) {
+      setSelectedId(listing);
+      if (typeof window !== "undefined" && window.innerWidth <= 767) {
+        setMobileView("map");
+      }
+    }
+  }, [searchParams]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {

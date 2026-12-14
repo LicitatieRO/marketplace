@@ -14,7 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { usePlatform } from "@/components/platform";
 import { tourUi, translate } from "@/lib/i18n";
 import {
@@ -22,10 +22,17 @@ import {
   TOUR_MOBILE_MAX_WIDTH,
 } from "@/lib/tour/constants";
 import {
-  pickTourListingId,
+  prefetchBuyerTourListingId,
   resolveTourStepRoute,
 } from "@/lib/tour/pick-listing";
-import type { Listing } from "@/lib/types";
+import {
+  computeDesktopDialogStyle,
+  cookieBannerInsetPx,
+  measureElementRect,
+  settleScroll,
+  waitForVisibleRect,
+  type SpotlightRect,
+} from "@/lib/tour/tour-layout";
 import { hasOwnerTourSession } from "@/lib/tour/owner-session";
 import {
   initialTourState,
@@ -47,14 +54,8 @@ import {
 } from "@/lib/tour/storage";
 import type { TourKind, TourStepDefinition, TourStepPlacement } from "@/lib/tour/types";
 import { handleTourDialogTabKey } from "@/lib/tour/focus-trap";
-import { selectorForTourTarget, waitForTarget } from "@/lib/tour/wait-for-target";
-
-type SpotlightRect = {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-};
+import { OPTIONAL_CONTENT_CHANGED_EVENT } from "@/lib/optional-content-events";
+import { waitForTarget } from "@/lib/tour/wait-for-target";
 
 type TourContextValue = {
   startTour: (tour: TourKind, stepIndex?: number) => void;
@@ -101,39 +102,6 @@ function placementForStep(
   return step.placement;
 }
 
-function desktopTooltipStyle(
-  placement: TourStepPlacement,
-  rect: SpotlightRect,
-): React.CSSProperties {
-  const margin = 12;
-  const dialogWidth = 320;
-  const dialogHeight = 200;
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  let top = rect.top + rect.height + margin;
-  let left = rect.left;
-  if (placement === "top") {
-    top = rect.top - dialogHeight - margin;
-  } else if (placement === "left") {
-    top = rect.top;
-    left = rect.left - dialogWidth - margin;
-  } else if (placement === "right") {
-    top = rect.top;
-    left = rect.left + rect.width + margin;
-  } else if (placement === "center") {
-    top = vh / 2 - dialogHeight / 2;
-    left = vw / 2 - dialogWidth / 2;
-    return { top, left };
-  }
-  left = Math.min(Math.max(8, left), vw - dialogWidth - 8);
-  top = Math.min(Math.max(8, top), vh - dialogHeight - 8);
-  if (top + dialogHeight > vh - 8) {
-    top = Math.max(8, vh / 2 - dialogHeight / 2);
-    left = vw / 2 - dialogWidth / 2;
-  }
-  return { top, left };
-}
-
 function clipPathForRect(rect: SpotlightRect | null): string | undefined {
   if (!rect) return undefined;
   const pad = 6;
@@ -148,6 +116,8 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const { language, t, viewer } = usePlatform();
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const locationQuery = searchParams.toString();
   const mounted = typeof window !== "undefined";
   const [storage, setStorage] = useState(() => readTourStorage());
   const [state, dispatch] = useReducer(
@@ -181,6 +151,16 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const liveRef = useRef<HTMLDivElement>(null);
   const stepInitialFocusRef = useRef<number | null>(null);
   const tourListingIdRef = useRef(TOUR_DEMO_LISTING_ID);
+  const tourListingPromiseRef = useRef(Promise.resolve());
+  const [buyerTourListingEpoch, setBuyerTourListingEpoch] = useState(0);
+  const activeTargetRef = useRef<Element | null>(null);
+  const resolvedStepIdRef = useRef<string | null>(null);
+  const viewerRef = useRef(viewer);
+  viewerRef.current = viewer;
+  const [desktopDialogStyle, setDesktopDialogStyle] = useState<
+    { top: number; left: number } | undefined
+  >();
+  const [cookieLayoutTick, setCookieLayoutTick] = useState(0);
 
   const refreshStorage = useCallback(() => {
     setStorage(readTourStorage());
@@ -219,22 +199,21 @@ export function TourProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (state.status !== "running" || state.tour !== "buyer") return;
-    let cancelled = false;
-    void fetch("/api/catalogue")
-      .then((response) => response.json())
-      .then((body: { data?: Listing[] }) => {
-        if (cancelled || !body.data?.length) return;
-        tourListingIdRef.current = pickTourListingId(body.data);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
+    tourListingPromiseRef.current = prefetchBuyerTourListingId((id) => {
+      tourListingIdRef.current = id;
+      setBuyerTourListingEpoch((n) => n + 1);
+    });
   }, [state.status, state.tour]);
 
   const startTour = useCallback(
     (tour: TourKind, stepIndex = 0) => {
       tourListingIdRef.current = TOUR_DEMO_LISTING_ID;
+      if (tour === "buyer") {
+        tourListingPromiseRef.current = prefetchBuyerTourListingId((id) => {
+          tourListingIdRef.current = id;
+          setBuyerTourListingEpoch((n) => n + 1);
+        });
+      }
       returnFocusRef.current =
         document.activeElement instanceof HTMLElement
           ? document.activeElement
@@ -298,28 +277,105 @@ export function TourProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const measureTarget = useCallback(
-    (element: Element) => {
-      const scrollBehavior = reducedMotion ? "auto" : "smooth";
-      element.scrollIntoView({ block: "center", behavior: scrollBehavior });
-      const measure = () => {
-        const box = element.getBoundingClientRect();
-        setTargetRect({
-          top: box.top,
-          left: box.left,
-          width: box.width,
-          height: box.height,
-        });
-      };
-      if (reducedMotion) measure();
-      else window.requestAnimationFrame(measure);
+    async (element: Element) => {
+      element.scrollIntoView({
+        block: "center",
+        inline: "nearest",
+        behavior: "auto",
+      });
+      await settleScroll(true);
+      await waitForVisibleRect(element);
+      setTargetRect(measureElementRect(element));
     },
-    [reducedMotion],
+    [],
   );
+
+  useEffect(() => {
+    const onCookieLayout = () => {
+      setCookieLayoutTick((n) => n + 1);
+      const el = activeTargetRef.current;
+      if (el && document.documentElement.contains(el)) {
+        void measureTarget(el);
+      }
+    };
+    window.addEventListener(OPTIONAL_CONTENT_CHANGED_EVENT, onCookieLayout);
+    window.addEventListener("resize", onCookieLayout);
+    return () => {
+      window.removeEventListener(OPTIONAL_CONTENT_CHANGED_EVENT, onCookieLayout);
+      window.removeEventListener("resize", onCookieLayout);
+    };
+  }, [measureTarget]);
 
   const advanceStep = useCallback(() => {
     if (isLast) finishTour();
     else dispatch({ type: "NEXT" });
   }, [finishTour, isLast]);
+
+  const [routeSatisfied, setRouteSatisfied] = useState(false);
+
+  useEffect(() => {
+    if (!running || !step) {
+      startTransition(() => setRouteSatisfied(false));
+      return;
+    }
+    const location = currentLocationPath();
+    const onAdvanceRoute =
+      Boolean(step.advanceRoute) && routeMatches(step.advanceRoute, location);
+    const stepRoute = onAdvanceRoute
+      ? undefined
+      : state.tour === "buyer"
+        ? resolveTourStepRoute(step, tourListingIdRef.current)
+        : step.route;
+    const satisfied = !stepRoute || routeMatches(stepRoute, location);
+    startTransition(() => setRouteSatisfied(satisfied));
+  }, [
+    running,
+    step,
+    state.tour,
+    state.stepIndex,
+    pathname,
+    locationQuery,
+    buyerTourListingEpoch,
+  ]);
+
+  useEffect(() => {
+    if (!running || !step || routeSatisfied) return;
+    void (async () => {
+      if (step.requiresOwnerSession && !hasOwnerTourSession(viewerRef.current)) {
+        return;
+      }
+      if (state.tour === "buyer") {
+        await tourListingPromiseRef.current;
+      }
+      const location = currentLocationPath();
+      const onAdvanceRoute =
+        Boolean(step.advanceRoute) && routeMatches(step.advanceRoute, location);
+      const stepRoute = onAdvanceRoute
+        ? undefined
+        : state.tour === "buyer"
+          ? resolveTourStepRoute(step, tourListingIdRef.current)
+          : step.route;
+      if (!stepRoute || routeMatches(stepRoute, location)) {
+        navKeyRef.current = null;
+        return;
+      }
+      const navKey = `${stepRoute}:${state.stepIndex}`;
+      if (navKeyRef.current !== navKey) {
+        navKeyRef.current = navKey;
+        router.push(stepRoute);
+      }
+    })();
+  }, [
+    routeSatisfied,
+    running,
+    router,
+    state.stepIndex,
+    state.tour,
+    step,
+    buyerTourListingEpoch,
+    pathname,
+    locationQuery,
+  ]);
 
   useEffect(() => {
     if (!running || !step) {
@@ -329,71 +385,89 @@ export function TourProvider({ children }: { children: ReactNode }) {
       });
       return;
     }
+    if (!routeSatisfied) {
+      activeTargetRef.current = null;
+      setTargetRect(null);
+      resolvedStepIdRef.current = null;
+      setWaiting(true);
+      return;
+    }
+    if (resolvedStepIdRef.current === step.id && activeTargetRef.current) {
+      setWaiting(false);
+      return;
+    }
     let cancelled = false;
-    startTransition(() => setWaiting(true));
+    if (resolvedStepIdRef.current !== step.id) {
+      activeTargetRef.current = null;
+      setTargetRect(null);
+      resolvedStepIdRef.current = null;
+    }
+    setWaiting(true);
 
     void (async () => {
-      if (step.requiresOwnerSession && !hasOwnerTourSession(viewer)) {
+      if (
+        step.requiresOwnerSession &&
+        !hasOwnerTourSession(viewerRef.current)
+      ) {
         if (state.stepIndex > 0) {
           dispatch({ type: "RESUME", tour: "owner", stepIndex: 0 });
+          startTransition(() => setWaiting(false));
           return;
         }
       }
 
-      const location = currentLocationPath();
-      const onAdvanceRoute =
-        Boolean(step.advanceRoute) &&
-        routeMatches(step.advanceRoute, location);
-      const stepRoute =
-        onAdvanceRoute
-          ? undefined
-          : state.tour === "buyer"
-            ? resolveTourStepRoute(step, tourListingIdRef.current)
-            : step.route;
-      if (stepRoute && !routeMatches(stepRoute, location)) {
-        const navKey = `${stepRoute}:${state.stepIndex}`;
-        if (navKeyRef.current !== navKey) {
-          navKeyRef.current = navKey;
-          router.push(stepRoute);
-          return;
+      navKeyRef.current = null;
+
+      if (state.tour === "buyer") {
+        await tourListingPromiseRef.current;
+      }
+
+      if (
+        (step.id === "O1" || step.id === "B9") &&
+        typeof window !== "undefined" &&
+        window.innerWidth <= TOUR_MOBILE_MAX_WIDTH
+      ) {
+        const menuBtn = document.querySelector<HTMLButtonElement>(
+          "button.mobile-menu",
+        );
+        if (menuBtn && menuBtn.getAttribute("aria-expanded") !== "true") {
+          menuBtn.click();
+          await new Promise((r) => window.setTimeout(r, 150));
         }
-      } else {
-        navKeyRef.current = null;
       }
 
       const selectors = buildTargetSelectors(step, pathname);
-      const result = await waitForTarget(selectors);
+      const waitMs =
+        step.id === "B7" || step.id === "B8" ? 12_000 : undefined;
+      const result = await waitForTarget(selectors, waitMs);
       if (cancelled) return;
-      startTransition(() => setWaiting(false));
       if (!result.ok) {
+        startTransition(() => setWaiting(false));
+        activeTargetRef.current = null;
         dispatch({ type: "TARGET_MISSING" });
         setTargetRect(null);
         return;
       }
+      activeTargetRef.current = result.element;
       dispatch({ type: "TARGET_FOUND" });
-      measureTarget(result.element);
+      setTargetRect(measureElementRect(result.element));
+      resolvedStepIdRef.current = step.id;
+      setWaiting(false);
+      await measureTarget(result.element);
+      if (cancelled) return;
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [
-    running,
-    step,
-    pathname,
-    router,
-    state.stepIndex,
-    viewer,
-    measureTarget,
-  ]);
+  }, [running, step?.id, routeSatisfied, state.stepIndex, measureTarget]);
 
   useEffect(() => {
     if (!running || !step || state.targetMissing) return;
-    const selectors = buildTargetSelectors(step, pathname);
     const onResize = () => {
-      for (const sel of selectors) {
-        const el = document.querySelector(selectorForTourTarget(sel));
-        if (el) measureTarget(el);
+      const el = activeTargetRef.current;
+      if (el && document.documentElement.contains(el)) {
+        void measureTarget(el);
       }
     };
     window.addEventListener("resize", onResize);
@@ -507,6 +581,37 @@ export function TourProvider({ children }: { children: ReactNode }) {
       ? placementForStep(step, mobile)
       : ("center" as const);
 
+  const cookieInsetPx =
+    mounted && cookieLayoutTick >= 0 ? cookieBannerInsetPx() : 0;
+
+  useLayoutEffect(() => {
+    if (!running || !step || sheetMode || centeredMissing || mobile) {
+      setDesktopDialogStyle(undefined);
+      return;
+    }
+    const dialog = dialogRef.current;
+    if (!dialog || !targetRect) return;
+    const deskPlacement = placementForStep(step, false);
+    if (deskPlacement === "sheet") return;
+    setDesktopDialogStyle(
+      computeDesktopDialogStyle(
+        deskPlacement as TourStepPlacement,
+        targetRect,
+        dialog.offsetHeight || 220,
+      ),
+    );
+  }, [
+    running,
+    step,
+    sheetMode,
+    centeredMissing,
+    mobile,
+    targetRect,
+    state.stepIndex,
+    waiting,
+    cookieLayoutTick,
+  ]);
+
   const forceOff = useCallback(() => {
     dispatch({ type: "FORCE_IDLE" });
     setTargetRect(null);
@@ -556,11 +661,13 @@ export function TourProvider({ children }: { children: ReactNode }) {
           data-testid="tour-dialog"
           data-tour-step={step.id}
           style={
-            sheetMode || centeredMissing
-              ? undefined
-              : placement !== "sheet"
-                ? desktopTooltipStyle(placement as TourStepPlacement, targetRect ?? { top: 80, left: 24, width: 0, height: 0 })
+            sheetMode
+              ? cookieInsetPx > 0
+                ? { bottom: cookieInsetPx }
                 : undefined
+              : centeredMissing
+                ? undefined
+                : desktopDialogStyle
           }
         >
           {sheetMode ? <div className="tour-sheet-handle" aria-hidden="true" /> : null}
@@ -640,7 +747,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
                   type="button"
                   className="button primary"
                   data-testid="tour-next"
-                  disabled={waiting && !centeredMissing && !targetRect}
+                  disabled={!centeredMissing && (waiting || !targetRect)}
                   onClick={onPrimary}
                 >
                   {centeredMissing

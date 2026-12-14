@@ -347,7 +347,11 @@ export function ListingDetail({ listing }: { listing: Listing }) {
       )}
       <div className="detail-layout">
         <div className="detail-main">
-          <div className="detail-specs" data-tour="listing-detail-facts">
+          <div
+            className="listing-tour-facts-bundle"
+            data-tour="listing-detail-facts"
+          >
+          <div className="detail-specs">
             <div>
               <BedDouble />
               <strong>{listing.rooms}</strong>
@@ -421,28 +425,6 @@ export function ListingDetail({ listing }: { listing: Listing }) {
               </span>
             </div>
           </section>
-          <section className="detail-section">
-            <h3>
-              {t(
-                "Cartierul face diferența.",
-                "A neighborhood makes a difference.",
-              )}
-            </h3>
-            <div className="neighborhood-card">
-              <ListingDetailMap listing={listing} />
-              <div>
-                <span className="eyebrow">
-                  {t("ZONĂ APROXIMATIVĂ", "APPROXIMATE AREA")}
-                </span>
-                <h3>{listing.neighborhood}</h3>
-                <p>
-                  {t(
-                    "București, România. Adresa exactă rămâne privată. Cere detalii proprietarului înainte de vizionare.",
-                    "Bucharest, Romania. The exact address stays private. Ask the owner for details before your viewing.",
-                  )}
-                </p>
-              </div>
-            </div>
             {safeTour ? (
               <div className="virtual-tour">
                 <div className="tour-heading">
@@ -462,7 +444,6 @@ export function ListingDetail({ listing }: { listing: Listing }) {
                   </div>
                   <button
                     className="button secondary"
-                    data-tour="listing-virtual-tour"
                     onClick={() => {
                       if (!allowsOptionalContent) {
                         openCookiePreferences();
@@ -519,6 +500,29 @@ export function ListingDetail({ listing }: { listing: Listing }) {
                 )}
               </p>
             )}
+          </div>
+          <section className="detail-section">
+            <h3>
+              {t(
+                "Cartierul face diferența.",
+                "A neighborhood makes a difference.",
+              )}
+            </h3>
+            <div className="neighborhood-card">
+              <ListingDetailMap listing={listing} />
+              <div>
+                <span className="eyebrow">
+                  {t("ZONĂ APROXIMATIVĂ", "APPROXIMATE AREA")}
+                </span>
+                <h3>{listing.neighborhood}</h3>
+                <p>
+                  {t(
+                    "București, România. Adresa exactă rămâne privată. Cere detalii proprietarului înainte de vizionare.",
+                    "Bucharest, Romania. The exact address stays private. Ask the owner for details before your viewing.",
+                  )}
+                </p>
+              </div>
+            </div>
           </section>
           <section className="detail-section contact-section" id="contact">
             <div className="eyebrow">

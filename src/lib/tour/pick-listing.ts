@@ -102,3 +102,18 @@ export function resolveTourStepRoute(
   }
   return step.route;
 }
+
+/** Resolve the buyer tour listing id from the catalogue API (no-op on failure). */
+export function prefetchBuyerTourListingId(
+  onResolved: (listingId: string) => void,
+  preferredId = TOUR_DEMO_LISTING_ID,
+): Promise<void> {
+  if (typeof fetch === "undefined") return Promise.resolve();
+  return fetch("/api/catalogue")
+    .then((response) => response.json())
+    .then((body: { data?: Listing[] }) => {
+      if (!body.data?.length) return;
+      onResolved(pickTourListingId(body.data, preferredId));
+    })
+    .catch(() => {});
+}

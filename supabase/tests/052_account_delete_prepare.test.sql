@@ -1,6 +1,6 @@
 BEGIN;
 SET search_path = public, extensions;
-SELECT plan(16);
+SELECT plan(20);
 
 SELECT ok(
   has_schema_privilege('service_role', 'app', 'USAGE'),
@@ -40,29 +40,22 @@ INSERT INTO auth.users (id, email, email_confirmed_at)
 VALUES
   ('a1720001-0000-4000-8000-000000000001', 'adelete-prepare-clean@example.test', now()),
   ('a1720001-0000-4000-8000-000000000002', 'adelete-prepare-history@example.test', now()),
-  ('a1720001-0000-4000-8000-000000000003', 'adelete-prepare-owner@example.test', now())
+  ('a1720001-0000-4000-8000-000000000003', 'adelete-prepare-owner@example.test', now()),
+  ('a1720001-0000-4000-8000-000000000005', 'adelete-prepare-atomic@example.test', now())
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO app.profiles (id, display_name, is_staff)
 VALUES
   ('a1720001-0000-4000-8000-000000000001', 'Prepare clean', false),
   ('a1720001-0000-4000-8000-000000000002', 'Prepare history', false),
-  ('a1720001-0000-4000-8000-000000000003', 'Prepare owner', false)
+  ('a1720001-0000-4000-8000-000000000003', 'Prepare owner', false),
+  ('a1720001-0000-4000-8000-000000000005', 'Prepare atomic', false)
 ON CONFLICT (id) DO NOTHING;
 
 SELECT set_config('test.prepare_clean', 'a1720001-0000-4000-8000-000000000001', true);
 SELECT set_config('test.prepare_history', 'a1720001-0000-4000-8000-000000000002', true);
 SELECT set_config('test.prepare_owner', 'a1720001-0000-4000-8000-000000000003', true);
-
-SET LOCAL ROLE service_role;
-SELECT lives_ok(
-  format(
-    'SELECT public.account_delete_prepare(%L::uuid)',
-    current_setting('test.prepare_clean')
-  ),
-  'prepare succeeds for user with no activity rows'
-);
-RESET ROLE;
+SELECT set_config('test.prepare_atomic', 'a1720001-0000-4000-8000-000000000005', true);
 
 INSERT INTO app.properties (
   id,
@@ -107,6 +100,61 @@ INSERT INTO app.listings (
   35000000,
   'closed'
 );
+
+INSERT INTO app.favorites (user_id, listing_id)
+VALUES (
+  current_setting('test.prepare_atomic')::uuid,
+  'a1720101-0000-4000-8000-000000000020'
+);
+
+CREATE OR REPLACE FUNCTION app._pgtap_abort_account_delete_auth()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF OLD.id = current_setting('test.prepare_atomic', true)::uuid THEN
+    RAISE EXCEPTION 'pgtap simulated auth delete failure' USING ERRCODE = 'P1999';
+  END IF;
+  RETURN OLD;
+END;
+$$;
+
+CREATE TRIGGER _pgtap_abort_account_delete_auth_tr
+  BEFORE DELETE ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION app._pgtap_abort_account_delete_auth();
+
+SET LOCAL ROLE service_role;
+SELECT throws_ok(
+  format(
+    'SELECT public.account_delete_prepare(%L::uuid)',
+    current_setting('test.prepare_atomic')
+  ),
+  'P1999',
+  NULL,
+  'prepare rolls back when auth.users delete fails'
+);
+RESET ROLE;
+
+SELECT ok(
+  EXISTS (
+    SELECT 1 FROM auth.users
+    WHERE id = current_setting('test.prepare_atomic')::uuid
+  ),
+  'auth user remains after failed prepare'
+);
+
+SELECT ok(
+  EXISTS (
+    SELECT 1 FROM app.favorites
+    WHERE user_id = current_setting('test.prepare_atomic')::uuid
+  ),
+  'favorites remain after failed prepare'
+);
+
+DROP TRIGGER IF EXISTS _pgtap_abort_account_delete_auth_tr ON auth.users;
+DROP FUNCTION IF EXISTS app._pgtap_abort_account_delete_auth();
 
 INSERT INTO app.auctions (
   id,
@@ -156,7 +204,8 @@ INSERT INTO app.favorites (user_id, listing_id)
 VALUES (
   current_setting('test.prepare_history')::uuid,
   'a1720101-0000-4000-8000-000000000020'
-);
+)
+ON CONFLICT DO NOTHING;
 
 SET LOCAL ROLE service_role;
 SELECT is(
@@ -182,6 +231,22 @@ SELECT ok(
 );
 
 SELECT ok(
+  NOT EXISTS (
+    SELECT 1 FROM auth.users
+    WHERE id = current_setting('test.prepare_history')::uuid
+  ),
+  'prepare removed auth user'
+);
+
+SELECT ok(
+  NOT EXISTS (
+    SELECT 1 FROM app.profiles
+    WHERE id = current_setting('test.prepare_history')::uuid
+  ),
+  'prepare removed profile via auth cascade'
+);
+
+SELECT ok(
   EXISTS (
     SELECT 1
     FROM app.bids
@@ -189,17 +254,6 @@ SELECT ok(
       AND bidder_id = app.deleted_account_profile_id()
   ),
   'bid row kept with tombstone bidder_id'
-);
-
-DELETE FROM auth.users
-WHERE id = current_setting('test.prepare_history')::uuid;
-
-SELECT ok(
-  NOT EXISTS (
-    SELECT 1 FROM app.profiles
-    WHERE id = current_setting('test.prepare_history')::uuid
-  ),
-  'auth delete cascades profile after prepare'
 );
 
 SELECT ok(
@@ -259,6 +313,13 @@ SELECT lives_ok(
   ),
   'prepare succeeds for user with completed reservation'
 );
+SELECT lives_ok(
+  format(
+    'SELECT public.account_delete_prepare(%L::uuid)',
+    current_setting('test.prepare_clean')
+  ),
+  'prepare succeeds for user with no activity rows'
+);
 RESET ROLE;
 
 SELECT is(
@@ -271,14 +332,11 @@ SELECT is(
   'completed reservation buyer anonymised to tombstone'
 );
 
-DELETE FROM auth.users
-WHERE id = current_setting('test.prepare_res')::uuid;
-
 SELECT ok(
   NOT EXISTS (
     SELECT 1 FROM app.profiles WHERE id = current_setting('test.prepare_res')::uuid
   ),
-  'reservation history user profile removed after delete'
+  'reservation history user profile removed after prepare'
 );
 
 SELECT * FROM finish();

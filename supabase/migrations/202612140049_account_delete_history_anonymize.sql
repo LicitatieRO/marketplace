@@ -190,9 +190,7 @@ BEGIN
   WHERE pp.owner_id = p_user_id
     AND pp.status IN ('expired', 'cancelled');
 
-  DELETE FROM app.property_promos AS pp
-  WHERE pp.owner_id = p_user_id
-    AND pp.status IN ('expired', 'cancelled');
+  DELETE FROM auth.users AS u WHERE u.id = p_user_id;
 END;
 $$;
 

@@ -2,8 +2,10 @@ BEGIN;
 SET search_path = public, extensions;
 SELECT plan(3);
 
-SELECT ok(
-  has_function('app', 'lock_marketplace_user', ARRAY['uuid']),
+SELECT has_function(
+  'app',
+  'lock_marketplace_user',
+  ARRAY['uuid'],
   'lock_marketplace_user helper exists'
 );
 

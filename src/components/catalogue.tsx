@@ -27,6 +27,7 @@ import { CatalogueCardAuctionMeta } from "./catalogue-card-auction-meta";
 import { money } from "@/lib/format";
 import { buildMapPathFromCatalogueFilters } from "@/lib/catalogue-map-path";
 import { useProductTour } from "@/components/tour/tour-context";
+import { TOUR_DEMO_LISTING_ID } from "@/lib/tour/constants";
 import { Feedback, useMutation, usePlatform } from "./platform";
 
 const CatalogueMap = dynamic(
@@ -375,7 +376,7 @@ export function Catalogue({
                 key={listing.id}
                 listing={listing}
                 priority={index < 3}
-                tourAnchor={index === 0}
+                tourAnchor={listing.id === TOUR_DEMO_LISTING_ID}
               />
             ))}
           </div>
@@ -581,7 +582,7 @@ export function PropertyCard({
             {listingTitle(listing, language)}
           </Link>
         </h3>
-        <CatalogueCardAuctionMeta listing={listing} />
+        <CatalogueCardAuctionMeta listing={listing} tourAnchor={tourAnchor} />
         <div className="property-specs">
           <span>
             <BedDouble size={15} />

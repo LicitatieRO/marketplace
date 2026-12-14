@@ -9,6 +9,8 @@ export type TourDataTourTarget =
   | "poc-banner"
   | "catalogue-search"
   | "listing-card"
+  | "listing-card-auction"
+  | "listing-detail-facts"
   | "nav-map"
   | "map-surface"
   | "map-consent-accept"

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Settings2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   parseCatalogueMapFilters,
@@ -89,6 +90,7 @@ export function ListingsMapPage({
   const [mobileView, setMobileView] =
     useState<ListingsMapView>(initialMobileView);
   const [listings, setListings] = useState<MapListing[]>([]);
+  const searchParams = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [searchOnMove, setSearchOnMove] = useState(true);
@@ -117,6 +119,7 @@ export function ListingsMapPage({
   const cardPanelRef = useRef<HTMLDivElement>(null);
   const confirmPrimaryRef = useRef<HTMLButtonElement>(null);
   const lastSelectedIdRef = useRef<string | null>(null);
+  const listingSearchParamRef = useRef<string | null>(null);
   const listingsRef = useRef(listings);
   useEffect(() => {
     listingsRef.current = listings;
@@ -184,8 +187,18 @@ export function ListingsMapPage({
     setSelectedId(null);
     setConfirmAmount(null);
     setBidMinor(null);
+    const params = listingsMapSearchParams({
+      listingId: null,
+      bbox,
+      mobileView,
+      existing: new URLSearchParams(window.location.search),
+    });
+    const next = `/map?${params.toString()}`;
+    if (`${window.location.pathname}${window.location.search}` !== next) {
+      window.history.replaceState(null, "", next);
+    }
     requestAnimationFrame(() => returnFocusToListing(previous));
-  }, [returnFocusToListing, selectedId]);
+  }, [bbox, mobileView, returnFocusToListing, selectedId]);
 
   const fetchListings = useCallback(async (nextBbox: MapBbox) => {
     const normalized = normalizeMapBbox(nextBbox as QueryMapBbox);
@@ -248,16 +261,29 @@ export function ListingsMapPage({
     [],
   );
 
-  /* eslint-disable react-hooks/set-state-in-effect -- mount-only URL hydration */
+  /* eslint-disable react-hooks/set-state-in-effect -- URL hydration */
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const listing = parseListingsMapListingId(params.get("listing"));
+    listingSearchParamRef.current = listing;
     if (listing) setSelectedId(listing);
     setClientNowMs(Date.now());
     setRawUrlFilters(parseCatalogueMapFilters(params));
     void fetchListings(DEFAULT_BBOX);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const listing = parseListingsMapListingId(searchParams.get("listing"));
+    const prev = listingSearchParamRef.current;
+    if (listing === prev) return;
+    listingSearchParamRef.current = listing;
+    if (!listing) return;
+    setSelectedId((current) => (current === listing ? current : listing));
+    if (typeof window !== "undefined" && window.innerWidth <= 767) {
+      setMobileView("map");
+    }
+  }, [searchParams]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {

@@ -25,6 +25,12 @@ export function buildTargetSelectors(
     return selectors;
   }
 
+  if (step.id === "B4") {
+    selectors.push(selectorForTourTarget("listing-card-auction"));
+    selectors.push(selectorForTourTarget("listing-card"));
+    return Array.from(new Set(selectors));
+  }
+
   if (step.id === "B6") {
     const consent = mapTilesAllowed();
     if (!consent) {
@@ -40,6 +46,35 @@ export function buildTargetSelectors(
       selectors.push(selectorForTourTarget(fb));
     }
     return selectors;
+  }
+
+  if (step.id === "B7" && !mapTilesAllowed()) {
+    selectors.push(selectorForTourTarget("map-consent-accept"));
+    selectors.push('[data-testid="listings-map-accept"]');
+    selectors.push(selectorForTourTarget(step.target));
+    for (const fb of step.fallbackTargets ?? []) {
+      selectors.push(selectorForTourTarget(fb));
+    }
+    return selectors;
+  }
+
+  if (step.id === "O1") {
+    if (mobile) {
+      selectors.push('.mobile-navigation [data-tour="account-entry"]');
+    }
+    selectors.push('[data-testid="poc-account-switcher"]');
+    selectors.push(".demo-switcher-fab-trigger");
+  }
+
+  if (step.id === "B9" && mobile) {
+    selectors.push('.mobile-navigation [data-tour="account-entry"]');
+    selectors.push(selectorForTourTarget("persona-switcher"));
+    selectors.push('[data-testid="poc-account-switcher"]');
+    selectors.push(".demo-switcher-fab-trigger");
+    for (const fb of step.fallbackTargets ?? []) {
+      selectors.push(selectorForTourTarget(fb));
+    }
+    return Array.from(new Set(selectors));
   }
 
   selectors.push(selectorForTourTarget(step.target));

@@ -12,7 +12,13 @@ import {
 } from "@/lib/catalogue-card-clock";
 import { usePlatform } from "./platform";
 
-export function CatalogueCardAuctionMeta({ listing }: { listing: Listing }) {
+export function CatalogueCardAuctionMeta({
+  listing,
+  tourAnchor = false,
+}: {
+  listing: Listing;
+  tourAnchor?: boolean;
+}) {
   const { language } = usePlatform();
   const glossary = bidGlossary(language);
   const offsetMs = useMemo(() => catalogueCardClockOffsetMs(listing), [listing]);
@@ -58,6 +64,7 @@ export function CatalogueCardAuctionMeta({ listing }: { listing: Listing }) {
     <div
       className="card-auction-meta"
       data-testid="catalogue-card-auction-meta"
+      {...(tourAnchor ? { "data-tour": "listing-card-auction" } : {})}
       suppressHydrationWarning
     >
       <span>

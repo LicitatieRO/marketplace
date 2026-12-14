@@ -4921,6 +4921,10 @@ input::-webkit-inner-spin-button {
     display: block;
   }
 }
+.listing-tour-facts-bundle {
+  display: flow-root;
+}
+
 .tour-root {
   position: fixed;
   inset: 0;

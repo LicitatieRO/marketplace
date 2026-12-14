@@ -1,13 +1,100 @@
 import { expect, test } from "@playwright/test";
+import { BUYER_TOUR_STEPS } from "../../src/lib/tour/steps";
+import { OWNER_TOUR_STEPS } from "../../src/lib/tour/steps";
+import { TOUR_DEMO_LISTING_ID } from "../../src/lib/tour/constants";
+
+const tourStorageInit = {
+  language: "ro",
+  theme: "light",
+  /** Map steps need optional embeds; cookie-banner cases override per test. */
+  optional: "accepted" as const,
+};
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("licitatiero-language", "ro");
-    localStorage.setItem("licitatiero-theme", "light");
-    localStorage.setItem("licitatiero-optional-content", "rejected");
+  await page.addInitScript((init) => {
+    localStorage.setItem("licitatiero-language", init.language);
+    localStorage.setItem("licitatiero-theme", init.theme);
+    localStorage.setItem("licitatiero-optional-content", init.optional);
     localStorage.removeItem("licitatiero-tour");
-  });
+  }, tourStorageInit);
 });
+
+async function expectStepReady(page: import("@playwright/test").Page) {
+  const dialog = page.getByTestId("tour-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("tour-next")).toBeEnabled({ timeout: 30_000 });
+  await expect(dialog.getByRole("heading", { level: 2 })).not.toContainText(
+    /nu e disponibil|isn't available/i,
+  );
+}
+
+function boxesIntersect(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
+async function advanceBuyerTourTo(
+  page: import("@playwright/test").Page,
+  stepId: string,
+) {
+  await page.goto("/?tour=buyer");
+  for (const step of BUYER_TOUR_STEPS) {
+    const dialog = page.getByTestId("tour-dialog");
+    await expect(dialog).toHaveAttribute("data-tour-step", step.id, {
+      timeout: 20_000,
+    });
+    if (step.id === stepId) {
+      await expectStepReady(page);
+      return;
+    }
+    if (step.id === "B5") {
+      await expectStepReady(page);
+      await page.getByTestId("tour-next").click();
+      await page.waitForURL(/\/map/, { timeout: 15_000 });
+      await page.getByTestId("tour-next").click();
+      await expect(dialog).toHaveAttribute("data-tour-step", "B6", {
+        timeout: 15_000,
+      });
+      continue;
+    }
+    await expectStepReady(page);
+    await page.getByTestId("tour-next").click();
+  }
+  throw new Error(`buyer tour did not reach step ${stepId}`);
+}
+
+async function walkBuyerSteps(page: import("@playwright/test").Page) {
+  await page.goto("/?tour=buyer");
+  for (const step of BUYER_TOUR_STEPS) {
+    const dialog = page.getByTestId("tour-dialog");
+    await expect(dialog).toHaveAttribute("data-tour-step", step.id);
+    await expectStepReady(page);
+    if (step.id === "B9") break;
+    if (step.id === "B5") {
+      await page.getByTestId("tour-next").click();
+      await page.waitForURL(/\/map/, { timeout: 15_000 });
+      await expect(page.getByTestId("tour-dialog")).toHaveAttribute(
+        "data-tour-step",
+        "B5",
+      );
+      await page.getByTestId("tour-next").click();
+      await expect(page.getByTestId("tour-dialog")).toHaveAttribute(
+        "data-tour-step",
+        "B6",
+        { timeout: 15_000 },
+      );
+      continue;
+    }
+    await page.getByTestId("tour-next").click();
+  }
+}
 
 test.describe("buyer product tour", () => {
   test("desktop ?tour=1 walks B1→B2 then skips", async ({ page }) => {
@@ -74,21 +161,150 @@ test.describe("buyer product tour", () => {
     await page.getByTestId("tour-close").click();
     await expect(dialog).toHaveCount(0);
   });
+
+  test("desktop buyer B1–B9 targets resolve", async ({ page }) => {
+    await walkBuyerSteps(page);
+  });
+
+  test("mobile 375px buyer B1–B9 targets resolve", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await walkBuyerSteps(page);
+  });
+
+  test("English buyer tour resolves listing auction anchor", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await page.addInitScript(() => {
+      localStorage.setItem("licitatiero-language", "en");
+    });
+    await page.goto("/?tour=buyer");
+    await expect(page.getByTestId("tour-dialog")).toHaveAttribute(
+      "data-tour-step",
+      "B1",
+    );
+    for (let i = 0; i < 3; i++) {
+      await expectStepReady(page);
+      await page.getByTestId("tour-next").click();
+    }
+    await expect(page.getByTestId("tour-dialog")).toHaveAttribute(
+      "data-tour-step",
+      "B4",
+    );
+    await expectStepReady(page);
+    await expect(
+      page.locator(`[data-tour="listing-card-auction"]`).first(),
+    ).toBeVisible();
+    await expect(
+      page.locator(`[data-testid="catalogue-card-time-left"]`).first(),
+    ).toBeVisible();
+  });
+
+  test("listing detail bundles EUR/m², documents and 360 control", async ({
+    page,
+    request,
+  }) => {
+    const listingRes = await request.get(`/api/listings/${TOUR_DEMO_LISTING_ID}`);
+    expect(listingRes.ok()).toBeTruthy();
+    const listing = (await listingRes.json()).data as { tour_url?: string | null };
+    await page.goto(`/listings/${TOUR_DEMO_LISTING_ID}`);
+    const bundle = page.locator('[data-tour="listing-detail-facts"]');
+    await expect(bundle).toBeVisible();
+    await expect(bundle.getByTestId("listing-price-per-sqm")).toBeVisible();
+    await expect(bundle.getByTestId("listing-document-qualification-row")).toBeVisible();
+    if (listing.tour_url) {
+      await expect(bundle.getByRole("button", { name: /360|turul/i })).toBeVisible();
+    }
+  });
+
+  test("B8 spotlight and Next control fit 1280x800 viewport", async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== "desktop",
+      "1280×800 spotlight layout is validated on the desktop project only",
+    );
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await advanceBuyerTourTo(page, "B8");
+    await page.evaluate(() => {
+      localStorage.removeItem("licitatiero-optional-content");
+      window.dispatchEvent(
+        new CustomEvent("licitatiero-optional-content-changed"),
+      );
+    });
+    await expect(page.getByTestId("cookie-consent-banner")).toBeVisible();
+    await expectStepReady(page);
+    const facts = page.locator('[data-tour="listing-detail-facts"]');
+    await expect(facts).toBeVisible();
+    const spotlight = page.locator(".tour-spotlight");
+    await expect(spotlight).toBeVisible();
+    await expect(async () => {
+      const factsBox = await facts.boundingBox();
+      const spotBox = await spotlight.boundingBox();
+      expect(factsBox).not.toBeNull();
+      expect(spotBox).not.toBeNull();
+      expect(boxesIntersect(factsBox!, spotBox!)).toBe(true);
+    }).toPass({ timeout: 10_000 });
+    const next = page.getByTestId("tour-next");
+    const nextBox = await next.boundingBox();
+    expect(nextBox).not.toBeNull();
+    const viewport = page.viewportSize()!;
+    expect(nextBox!.y + nextBox!.height).toBeLessThanOrEqual(viewport.height);
+    expect(nextBox!.x + nextBox!.width).toBeLessThanOrEqual(viewport.width);
+    expect(nextBox!.y).toBeGreaterThanOrEqual(0);
+    expect(nextBox!.x).toBeGreaterThanOrEqual(0);
+    await expect(page.getByTestId("tour-back")).toBeVisible();
+    const dialog = page.getByTestId("tour-dialog");
+    const dialogBox = await dialog.boundingBox();
+    const banner = page.getByTestId("cookie-consent-banner");
+    const bannerBox = await banner.boundingBox();
+    expect(dialogBox).not.toBeNull();
+    expect(bannerBox).not.toBeNull();
+    expect(boxesIntersect(dialogBox!, bannerBox!)).toBe(false);
+  });
 });
 
-test("owner tour without session stays on persona step", async ({ page }) => {
-  await page.goto("/?tour=owner");
-  const dialog = page.getByTestId("tour-dialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("heading", { level: 2 })).toContainText(
-    /proprietar/i,
-  );
-  const switcher = page.getByTestId("poc-account-switcher");
-  if (await switcher.count()) {
-    await expect(switcher).toBeVisible();
-  } else {
-    await expect(page.locator('[data-tour="account-entry"]')).toHaveCount(1);
-  }
-  await page.getByTestId("tour-skip").click();
-  await expect(page).not.toHaveURL(/tab=owner/);
+test.describe("owner product tour", () => {
+  test("without session stays on persona step", async ({ page }) => {
+    await page.goto("/?tour=owner");
+    const dialog = page.getByTestId("tour-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { level: 2 })).toContainText(
+      /proprietar/i,
+    );
+    const switcher = page.getByTestId("poc-account-switcher");
+    if (await switcher.count()) {
+      await expect(switcher).toBeVisible();
+    } else {
+      await expect(page.locator('[data-tour="account-entry"]:visible')).toHaveCount(
+        1,
+      );
+    }
+    await page.getByTestId("tour-skip").click();
+    await expect(page).not.toHaveURL(/tab=owner/);
+  });
+
+  test("demo persona owner O1 target resolves", async ({ page }) => {
+    await page.addInitScript(() => {
+      sessionStorage.setItem("licitatiero-demo-persona", "owner");
+    });
+    await page.goto("/?tour=owner");
+    const dialog = page.getByTestId("tour-dialog");
+    await expect(dialog).toHaveAttribute(
+      "data-tour-step",
+      OWNER_TOUR_STEPS[0]!.id,
+    );
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { level: 2 })).toContainText(
+      /proprietar|owner/i,
+    );
+    await expect(page.getByTestId("tour-required-hint")).toBeVisible();
+    await expect(async () => {
+      await expect(dialog.getByRole("heading", { level: 2 })).not.toContainText(
+        /nu e disponibil|isn't available/i,
+      );
+      await expect(page.locator(".tour-spotlight")).toBeVisible();
+    }).toPass({ timeout: 30_000 });
+  });
 });

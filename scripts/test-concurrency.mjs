@@ -143,7 +143,7 @@ try {
  try{
   await deleteLocker.query('BEGIN');deleteLocked=true;
   await deleteLocker.query('SET LOCAL ROLE service_role');
-  await deleteLocker.query('SELECT id FROM app.profiles WHERE id=$1 FOR UPDATE',[deletable]);
+  await deleteLocker.query('SELECT app.lock_marketplace_user($1)',[deletable]);
   const prepareSql=`SELECT public.account_delete_prepare($1) /* ${deleteMarker} */`;
   deleteRacers=Promise.allSettled([
    (async()=>{const client=await pool.connect();try{await client.query('BEGIN');await client.query('SET LOCAL ROLE service_role');await client.query(prepareSql,[deletable]);await client.query('COMMIT');return 'deleted';}catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}})(),

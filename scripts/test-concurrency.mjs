@@ -132,5 +132,41 @@ try {
   }
  }
  console.log('PASS: barrier-coordinated reservation versus linked auction races accept exactly one with the shared conflict');
- console.log('All nine concurrency/deadline scenarios passed.');
+ const tombstoneId='00000000-0000-4000-8000-00000000dead';
+ const deletable=randomUUID();
+ await pool.query('INSERT INTO auth.users(id,email,email_confirmed_at) VALUES($1,$2,clock_timestamp())',[deletable,`delete-race-${deletable}@example.test`]);
+ await pool.query('INSERT INTO app.profiles(id,display_name,is_staff) VALUES($1,$2,false)',[deletable,'Delete race bidder']);
+ const deleteRaceFixture=await property();
+ const deleteRaceAuction=await auction(deleteRaceFixture.listings[0]);
+ const deleteMarker=`adr-${randomUUID()}`;
+ const deleteLocker=await pool.connect();
+ let deleteRacers,deleteLocked=false;
+ try{
+  await deleteLocker.query('BEGIN');deleteLocked=true;
+  await deleteLocker.query('SET LOCAL ROLE service_role');
+  await deleteLocker.query('SELECT id FROM app.profiles WHERE id=$1 FOR UPDATE',[deletable]);
+  const prepareSql=`SELECT public.account_delete_prepare($1) /* ${deleteMarker} */`;
+  deleteRacers=Promise.allSettled([
+   (async()=>{const client=await pool.connect();try{await client.query('BEGIN');await client.query('SET LOCAL ROLE service_role');await client.query(prepareSql,[deletable]);await client.query('COMMIT');return 'deleted';}catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}})(),
+   as(deletable,`SELECT public.place_bid($1,1100,$2) j /* ${deleteMarker} */`,[deleteRaceAuction.id,randomUUID()]),
+  ]);
+  const deleteDeadline=Date.now()+10000;let deleteWaiting=0;
+  while(deleteWaiting<2&&Date.now()<deleteDeadline){
+   deleteWaiting=(await pool.query("SELECT count(*)::int n FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND wait_event_type='Lock' AND position($1 in query)>0",[deleteMarker])).rows[0].n;
+   if(deleteWaiting<2)await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.ok(deleteWaiting>=1,'account delete prepare or place_bid must wait on the bidder profile lock');
+  await deleteLocker.query('COMMIT');deleteLocked=false;
+  await deleteRacers;
+  const tombstoneBids=(await pool.query('SELECT count(*)::int n FROM app.bids WHERE auction_id=$1 AND bidder_id=$2',[deleteRaceAuction.id,tombstoneId])).rows[0].n;
+  assert.equal(tombstoneBids,0,'concurrent bid must not be anonymised to the tombstone');
+ }finally{
+  if(deleteLocked)await deleteLocker.query('ROLLBACK');
+  if(deleteRacers)await deleteRacers;
+  deleteLocker.release();
+  await pool.query('DELETE FROM app.bids WHERE bidder_id=$1',[deletable]);
+  await pool.query('DELETE FROM auth.users WHERE id=$1',[deletable]);
+ }
+ console.log('PASS: account delete prepare serialises with place_bid via bidder profile lock');
+ console.log('All ten concurrency/deadline scenarios passed.');
 } finally {await cleanup();await pool.end();}

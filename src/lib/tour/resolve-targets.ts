@@ -25,6 +25,12 @@ export function buildTargetSelectors(
     return selectors;
   }
 
+  if (step.id === "B4") {
+    selectors.push(selectorForTourTarget("listing-card-auction"));
+    selectors.push(selectorForTourTarget("listing-card"));
+    return Array.from(new Set(selectors));
+  }
+
   if (step.id === "B6") {
     const consent = mapTilesAllowed();
     if (!consent) {

@@ -17,7 +17,15 @@ import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import { usePlatform } from "@/components/platform";
 import { tourUi, translate } from "@/lib/i18n";
-import { TOUR_MOBILE_MAX_WIDTH } from "@/lib/tour/constants";
+import {
+  TOUR_DEMO_LISTING_ID,
+  TOUR_MOBILE_MAX_WIDTH,
+} from "@/lib/tour/constants";
+import {
+  pickTourListingId,
+  resolveTourStepRoute,
+} from "@/lib/tour/pick-listing";
+import type { Listing } from "@/lib/types";
 import { hasOwnerTourSession } from "@/lib/tour/owner-session";
 import {
   initialTourState,
@@ -172,6 +180,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const navKeyRef = useRef<string | null>(null);
   const liveRef = useRef<HTMLDivElement>(null);
   const stepInitialFocusRef = useRef<number | null>(null);
+  const tourListingIdRef = useRef(TOUR_DEMO_LISTING_ID);
 
   const refreshStorage = useCallback(() => {
     setStorage(readTourStorage());
@@ -208,8 +217,24 @@ export function TourProvider({ children }: { children: ReactNode }) {
     }
   }, [language, refreshStorage, state.tour]);
 
+  useEffect(() => {
+    if (state.status !== "running" || state.tour !== "buyer") return;
+    let cancelled = false;
+    void fetch("/api/catalogue")
+      .then((response) => response.json())
+      .then((body: { data?: Listing[] }) => {
+        if (cancelled || !body.data?.length) return;
+        tourListingIdRef.current = pickTourListingId(body.data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [state.status, state.tour]);
+
   const startTour = useCallback(
     (tour: TourKind, stepIndex = 0) => {
+      tourListingIdRef.current = TOUR_DEMO_LISTING_ID;
       returnFocusRef.current =
         document.activeElement instanceof HTMLElement
           ? document.activeElement
@@ -316,11 +341,15 @@ export function TourProvider({ children }: { children: ReactNode }) {
       }
 
       const location = currentLocationPath();
-      if (step.route && !routeMatches(step.route, location)) {
-        const navKey = `${step.route}:${state.stepIndex}`;
+      const stepRoute =
+        state.tour === "buyer"
+          ? resolveTourStepRoute(step, tourListingIdRef.current)
+          : step.route;
+      if (stepRoute && !routeMatches(stepRoute, location)) {
+        const navKey = `${stepRoute}:${state.stepIndex}`;
         if (navKeyRef.current !== navKey) {
           navKeyRef.current = navKey;
-          router.push(step.route);
+          router.push(stepRoute);
           return;
         }
       } else {
@@ -410,7 +439,11 @@ export function TourProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (step.action === "required" && step.advanceRoute) {
-      router.push(step.advanceRoute);
+      if (!routeMatches(step.advanceRoute, currentLocationPath())) {
+        router.push(step.advanceRoute);
+        return;
+      }
+      advanceStep();
       return;
     }
     advanceStep();
@@ -516,6 +549,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
           aria-describedby="tour-dialog-body"
           tabIndex={-1}
           data-testid="tour-dialog"
+          data-tour-step={step.id}
           style={
             sheetMode || centeredMissing
               ? undefined

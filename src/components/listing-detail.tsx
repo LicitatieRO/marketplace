@@ -347,7 +347,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
       )}
       <div className="detail-layout">
         <div className="detail-main">
-          <div className="detail-specs">
+          <div className="detail-specs" data-tour="listing-detail-facts">
             <div>
               <BedDouble />
               <strong>{listing.rooms}</strong>
@@ -462,6 +462,7 @@ export function ListingDetail({ listing }: { listing: Listing }) {
                   </div>
                   <button
                     className="button secondary"
+                    data-tour="listing-virtual-tour"
                     onClick={() => {
                       if (!allowsOptionalContent) {
                         openCookiePreferences();

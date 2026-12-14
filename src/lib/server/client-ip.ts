@@ -109,6 +109,22 @@ function expandIpv6Hextets(address: string): string[] | null {
   return full.map((part) => part.padStart(4, '0'));
 }
 
+/** IPv6 /64 network address for MFA verify IP buckets (lower 64 bits zeroed); IPv4 unchanged. */
+export function mfaVerifyRateLimitIpBucket(ip: string): string | null {
+  const normalized = normalizeClientIp(ip.trim());
+  if (!normalized) return null;
+  if (isIP(normalized) === 4) return normalized;
+  const groups = expandIpv6Hextets(normalized);
+  if (!groups) return null;
+  const prefixParts = groups
+    .slice(0, 4)
+    .map((part) => parseInt(part, 16).toString(16));
+  if (prefixParts[3] === '0') {
+    return `${prefixParts[0]}:${prefixParts[1]}:${prefixParts[2]}::`;
+  }
+  return `${prefixParts.join(':')}::`;
+}
+
 /** Collapse IPv6 to a /64 prefix for stable rate-limit hashing; IPv4 addresses are unchanged. */
 export function rateLimitIpKeyMaterial(ip: string): string {
   const normalized = normalizeClientIp(ip.trim()) ?? ip.trim();

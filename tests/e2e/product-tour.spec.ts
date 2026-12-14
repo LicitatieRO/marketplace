@@ -242,8 +242,6 @@ test.describe("buyer product tour", () => {
       expect(spotBox).not.toBeNull();
       expect(boxesIntersect(factsBox!, spotBox!)).toBe(true);
     }).toPass({ timeout: 10_000 });
-    const factsBox = await facts.boundingBox();
-    const spotBox = await spotlight.boundingBox();
     const next = page.getByTestId("tour-next");
     const nextBox = await next.boundingBox();
     expect(nextBox).not.toBeNull();

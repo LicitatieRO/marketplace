@@ -156,7 +156,9 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const activeTargetRef = useRef<Element | null>(null);
   const resolvedStepIdRef = useRef<string | null>(null);
   const viewerRef = useRef(viewer);
-  viewerRef.current = viewer;
+  useEffect(() => {
+    viewerRef.current = viewer;
+  }, [viewer]);
   const [desktopDialogStyle, setDesktopDialogStyle] = useState<
     { top: number; left: number } | undefined
   >();
@@ -387,22 +389,24 @@ export function TourProvider({ children }: { children: ReactNode }) {
     }
     if (!routeSatisfied) {
       activeTargetRef.current = null;
-      setTargetRect(null);
       resolvedStepIdRef.current = null;
-      setWaiting(true);
+      startTransition(() => {
+        setTargetRect(null);
+        setWaiting(true);
+      });
       return;
     }
     if (resolvedStepIdRef.current === step.id && activeTargetRef.current) {
-      setWaiting(false);
+      startTransition(() => setWaiting(false));
       return;
     }
     let cancelled = false;
     if (resolvedStepIdRef.current !== step.id) {
       activeTargetRef.current = null;
-      setTargetRect(null);
       resolvedStepIdRef.current = null;
+      startTransition(() => setTargetRect(null));
     }
-    setWaiting(true);
+    startTransition(() => setWaiting(true));
 
     void (async () => {
       if (
@@ -576,14 +580,11 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const sheetMode =
     mobile && step && placementForStep(step, true) === "sheet" && !state.targetMissing;
   const centeredMissing = state.targetMissing;
-  const placement =
-    step && !centeredMissing
-      ? placementForStep(step, mobile)
-      : ("center" as const);
 
   const cookieInsetPx =
     mounted && cookieLayoutTick >= 0 ? cookieBannerInsetPx() : 0;
 
+  /* eslint-disable react-hooks/set-state-in-effect -- measure dialog in layout */
   useLayoutEffect(() => {
     if (!running || !step || sheetMode || centeredMissing || mobile) {
       setDesktopDialogStyle(undefined);
@@ -611,6 +612,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
     waiting,
     cookieLayoutTick,
   ]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const forceOff = useCallback(() => {
     dispatch({ type: "FORCE_IDLE" });

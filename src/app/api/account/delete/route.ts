@@ -76,6 +76,15 @@ export async function POST(request: Request) {
       p_user_id: user.id,
     });
     if (prepareError) {
+      const prepareCode =
+        typeof prepareError === "object" &&
+        prepareError !== null &&
+        "code" in prepareError
+          ? String((prepareError as { code?: string }).code ?? "")
+          : "";
+      if (prepareCode === "P0004") {
+        throw new RequestError(ACCOUNT_DELETE_BLOCKED_MESSAGE, 409);
+      }
       throw new RequestError("Could not delete the account.", 503);
     }
     await db.auth.signOut({ scope: "global" });

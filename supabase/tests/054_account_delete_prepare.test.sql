@@ -1,6 +1,6 @@
 BEGIN;
 SET search_path = public, extensions;
-SELECT plan(21);
+SELECT plan(23);
 
 SELECT ok(
   has_schema_privilege('service_role', 'app', 'USAGE'),
@@ -101,10 +101,118 @@ INSERT INTO app.listings (
   'closed'
 );
 
+INSERT INTO app.properties (
+  id,
+  owner_id,
+  title,
+  description,
+  neighborhood,
+  exact_address,
+  property_type,
+  area_sqm,
+  rooms,
+  floor,
+  built_year,
+  judet
+) VALUES (
+  'a17200f0-0000-4000-8000-000000000021',
+  current_setting('test.prepare_owner')::uuid,
+  'Prepare atomic rollback fixture',
+  'Closed auction and messaging before failed prepare.',
+  'Cotroceni',
+  '21 Fixture Street',
+  'apartment',
+  55,
+  2,
+  2,
+  1990,
+  'București'
+);
+
+INSERT INTO app.listings (
+  id,
+  property_id,
+  owner_id,
+  transaction_type,
+  price_minor,
+  status
+) VALUES (
+  'a17200f1-0000-4000-8000-000000000021',
+  'a17200f0-0000-4000-8000-000000000021',
+  current_setting('test.prepare_owner')::uuid,
+  'sale',
+  35000000,
+  'closed'
+);
+
+INSERT INTO app.auctions (
+  id,
+  property_id,
+  listing_id,
+  owner_id,
+  mode,
+  access,
+  starts_at,
+  ends_at,
+  status,
+  starting_price_minor,
+  min_increment_minor
+) VALUES (
+  'a17200f2-0000-4000-8000-000000000021',
+  'a17200f0-0000-4000-8000-000000000021',
+  'a17200f1-0000-4000-8000-000000000021',
+  current_setting('test.prepare_owner')::uuid,
+  'ascending',
+  'public',
+  clock_timestamp() - interval '2 days',
+  clock_timestamp() - interval '1 day',
+  'closed',
+  30000000,
+  10000
+);
+
+INSERT INTO app.bids (
+  id,
+  auction_id,
+  bidder_id,
+  amount_minor,
+  idempotency_key
+) VALUES (
+  'a17200f3-0000-4000-8000-000000000021',
+  'a17200f2-0000-4000-8000-000000000021',
+  current_setting('test.prepare_atomic')::uuid,
+  31000000,
+  'a17200f4-0000-4000-8000-000000000021'
+);
+
+INSERT INTO app.conversations (
+  id,
+  listing_id,
+  owner_id,
+  buyer_id
+) VALUES (
+  'a17200f5-0000-4000-8000-000000000021',
+  'a17200f1-0000-4000-8000-000000000021',
+  current_setting('test.prepare_owner')::uuid,
+  current_setting('test.prepare_atomic')::uuid
+);
+
+INSERT INTO app.messages (
+  id,
+  conversation_id,
+  sender_id,
+  body
+) VALUES (
+  'a17200f6-0000-4000-8000-000000000021',
+  'a17200f5-0000-4000-8000-000000000021',
+  current_setting('test.prepare_atomic')::uuid,
+  'Atomic rollback message must survive failed prepare.'
+);
+
 INSERT INTO app.favorites (user_id, listing_id)
 VALUES (
   current_setting('test.prepare_atomic')::uuid,
-  'a1720101-0000-4000-8000-000000000020'
+  'a17200f1-0000-4000-8000-000000000021'
 );
 
 CREATE OR REPLACE FUNCTION app._pgtap_abort_account_delete_auth()
@@ -151,6 +259,26 @@ SELECT ok(
     WHERE user_id = current_setting('test.prepare_atomic')::uuid
   ),
   'favorites remain after failed prepare'
+);
+
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM app.bids
+    WHERE id = 'a17200f3-0000-4000-8000-000000000021'
+      AND bidder_id = current_setting('test.prepare_atomic')::uuid
+  ),
+  'bids remain attributed to user after failed prepare'
+);
+
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM app.messages
+    WHERE id = 'a17200f6-0000-4000-8000-000000000021'
+      AND sender_id = current_setting('test.prepare_atomic')::uuid
+  ),
+  'messages remain after failed prepare'
 );
 
 DROP TRIGGER IF EXISTS _pgtap_abort_account_delete_auth_tr ON auth.users;

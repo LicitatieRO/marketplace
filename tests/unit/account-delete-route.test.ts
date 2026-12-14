@@ -154,6 +154,26 @@ describe("POST /api/account/delete", () => {
     });
   });
 
+  it("returns 409 when prepare reports P0004 (not eligible)", async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: {
+        code: "P0004",
+        message: "Account delete blocked by active marketplace obligations",
+      },
+    });
+    const { POST } = await import("@/app/api/account/delete/route");
+    const response = await POST(
+      deleteRequest({
+        confirm: true,
+        confirmation: "DELETE",
+      }),
+    );
+    const body = await response.json();
+    expect(response.status).toBe(409);
+    expect(body.error).toContain("Close or complete");
+  });
+
   it("returns masked 503 when prepare fails", async () => {
     rpc.mockResolvedValue({
       data: null,

@@ -341,10 +341,15 @@ export function TourProvider({ children }: { children: ReactNode }) {
       }
 
       const location = currentLocationPath();
+      const onAdvanceRoute =
+        Boolean(step.advanceRoute) &&
+        routeMatches(step.advanceRoute, location);
       const stepRoute =
-        state.tour === "buyer"
-          ? resolveTourStepRoute(step, tourListingIdRef.current)
-          : step.route;
+        onAdvanceRoute
+          ? undefined
+          : state.tour === "buyer"
+            ? resolveTourStepRoute(step, tourListingIdRef.current)
+            : step.route;
       if (stepRoute && !routeMatches(stepRoute, location)) {
         const navKey = `${stepRoute}:${state.stepIndex}`;
         if (navKeyRef.current !== navKey) {

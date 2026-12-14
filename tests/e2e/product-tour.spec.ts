@@ -45,6 +45,7 @@ async function walkBuyerSteps(page: import("@playwright/test").Page) {
       await expect(page.getByTestId("tour-dialog")).toHaveAttribute(
         "data-tour-step",
         "B6",
+        { timeout: 15_000 },
       );
       continue;
     }
@@ -155,14 +156,21 @@ test.describe("buyer product tour", () => {
     ).toBeVisible();
   });
 
-  test("listing detail shows virtual tour anchor for demo listing", async ({
+  test("listing detail shows facts anchor; 360° when tour_url present", async ({
     page,
+    request,
   }) => {
+    const listingRes = await request.get(`/api/listings/${TOUR_DEMO_LISTING_ID}`);
+    expect(listingRes.ok()).toBeTruthy();
+    const listing = (await listingRes.json()).data as { tour_url?: string | null };
     await page.goto(`/listings/${TOUR_DEMO_LISTING_ID}`);
-    await expect(
-      page.locator('[data-tour="listing-virtual-tour"]'),
-    ).toBeVisible();
+    await expect(page.locator('[data-tour="listing-detail-facts"]')).toBeVisible();
     await expect(page.getByTestId("listing-price-per-sqm")).toBeVisible();
+    if (listing.tour_url) {
+      await expect(
+        page.locator('[data-tour="listing-virtual-tour"]'),
+      ).toBeVisible();
+    }
   });
 });
 

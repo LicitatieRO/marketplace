@@ -163,7 +163,8 @@ try {
   if(deleteLocked)await deleteLocker.query('ROLLBACK');
   if(deleteRacers)await deleteRacers;
   deleteLocker.release();
-  await pool.query('DELETE FROM app.bids WHERE bidder_id=$1',[deletable]);
+  await pool.query('DELETE FROM app.idempotency WHERE actor_id=$1',[deletable]);
+  await pool.query('DELETE FROM app.bids WHERE auction_id=$1',[deleteRaceAuction.id]);
   await pool.query('DELETE FROM auth.users WHERE id=$1',[deletable]);
  }
  console.log('PASS: account delete prepare serialises with place_bid via bidder profile lock');

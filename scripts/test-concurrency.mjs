@@ -135,7 +135,6 @@ try {
  const tombstoneId='00000000-0000-4000-8000-00000000dead';
  const deletable=randomUUID();
  await pool.query('INSERT INTO auth.users(id,email,email_confirmed_at) VALUES($1,$2,clock_timestamp())',[deletable,`delete-race-${deletable}@example.test`]);
- await pool.query('INSERT INTO app.profiles(id,display_name,is_staff) VALUES($1,$2,false)',[deletable,'Delete race bidder']);
  const deleteRaceFixture=await property();
  const deleteRaceAuction=await auction(deleteRaceFixture.listings[0]);
  const deleteMarker=`adr-${randomUUID()}`;

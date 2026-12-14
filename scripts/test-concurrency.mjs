@@ -168,5 +168,44 @@ try {
   await pool.query('DELETE FROM auth.users WHERE id=$1',[deletable]);
  }
  console.log('PASS: account delete prepare serialises with place_bid via bidder profile lock');
- console.log('All ten concurrency/deadline scenarios passed.');
+ const sellerDelete=randomUUID();
+ await pool.query('INSERT INTO auth.users(id,email,email_confirmed_at) VALUES($1,$2,clock_timestamp())',[sellerDelete,`seller-delete-race-${sellerDelete}@example.test`]);
+ const sellerProp=await as(sellerDelete,"SELECT public.create_property('Seller delete race flat','Test fixture','Cotroceni','Private seller delete address','apartment',70,3,2,2012,10000000,50000,'{}') j");
+ const sellerRent=(await pool.query("SELECT id FROM app.listings WHERE property_id=$1 AND transaction_type='rent'",[sellerProp.id])).rows[0].id;
+ const sellerMarker=`ads-${randomUUID()}`;
+ const sellerLocker=await pool.connect();
+ let sellerRacers,sellerLocked=false;
+ try{
+  await sellerLocker.query('BEGIN');sellerLocked=true;
+  await sellerLocker.query('SET LOCAL ROLE service_role');
+  await sellerLocker.query('SELECT app.lock_marketplace_user($1)',[sellerDelete]);
+  const sellerPrepareSql=`SELECT public.account_delete_prepare($1) /* ${sellerMarker} */`;
+  const sellerStartSql=`SELECT public.start_auction($1,'ascending','public',clock_timestamp()-interval '1 second',clock_timestamp()+interval '1 hour',1000,100) j /* ${sellerMarker} */`;
+  sellerRacers=Promise.allSettled([
+   (async()=>{const client=await pool.connect();try{await client.query('BEGIN');await client.query('SET LOCAL ROLE service_role');await client.query(sellerPrepareSql,[sellerDelete]);await client.query('COMMIT');return 'deleted';}catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}})(),
+   as(sellerDelete,sellerStartSql,[sellerRent]),
+  ]);
+  const sellerDeadline=Date.now()+10000;let sellerWaiting=0;
+  while(sellerWaiting<2&&Date.now()<sellerDeadline){
+   sellerWaiting=(await pool.query("SELECT count(*)::int n FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND wait_event_type='Lock' AND position($1 in query)>0",[sellerMarker])).rows[0].n;
+   if(sellerWaiting<2)await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.ok(sellerWaiting>=1,'account delete prepare or start_auction must wait on the seller profile lock');
+  await sellerLocker.query('COMMIT');sellerLocked=false;
+  await sellerRacers;
+  const sellerAuctions=(await pool.query("SELECT count(*)::int n FROM app.auctions WHERE property_id=$1 AND status IN ('scheduled','active')",[sellerProp.id])).rows[0].n;
+  assert.ok(sellerAuctions<=1,'seller delete race cannot leave multiple active auctions on one property');
+ }finally{
+  if(sellerLocked)await sellerLocker.query('ROLLBACK');
+  if(sellerRacers)await sellerRacers;
+  sellerLocker.release();
+  await pool.query('DELETE FROM app.idempotency WHERE actor_id=$1',[sellerDelete]);
+  await pool.query('DELETE FROM app.auctions WHERE property_id=$1',[sellerProp.id]);
+  await pool.query('UPDATE app.listings SET auction_id=NULL WHERE property_id=$1',[sellerProp.id]);
+  await pool.query('DELETE FROM app.listings WHERE property_id=$1',[sellerProp.id]);
+  await pool.query('DELETE FROM app.properties WHERE id=$1',[sellerProp.id]);
+  await pool.query('DELETE FROM auth.users WHERE id=$1',[sellerDelete]);
+ }
+ console.log('PASS: account delete prepare serialises with start_auction via seller profile lock');
+ console.log('All eleven concurrency/deadline scenarios passed.');
 } finally {await cleanup();await pool.end();}

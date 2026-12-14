@@ -1,6 +1,6 @@
 BEGIN;
 SET search_path = public, extensions;
-SELECT plan(7);
+SELECT plan(6);
 
 SELECT has_function(
   'app',

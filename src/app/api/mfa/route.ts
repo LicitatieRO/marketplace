@@ -96,7 +96,7 @@ export async function POST(request: Request) {
       code: input.code,
     });
     if (error) throw new RequestError(MFA_VERIFY_DENIED, 403);
-    await mfaVerifyResetOnSuccess(user.id, input.factorId);
+    await mfaVerifyResetOnSuccess(user.id, input.factorId, clientIp);
     return json({ data: { verified: Boolean(data) } });
   } catch (e) {
     return failure(e);

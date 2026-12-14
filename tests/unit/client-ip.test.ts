@@ -147,6 +147,14 @@ describe('normalizeClientIp', () => {
     expect(rateLimitIpKeyMaterial('::ffff:203.0.113.44')).toBe('203.0.113.44');
   });
 
+  it('maps IPv4-mapped IPv6 hextet form to the same MFA bucket as dotted IPv4', async () => {
+    vi.resetModules();
+    const { normalizeClientIp, mfaVerifyRateLimitIpBucket } = await import('@/lib/server/client-ip');
+    expect(normalizeClientIp('::ffff:0102:0304')).toBe('1.2.3.4');
+    expect(mfaVerifyRateLimitIpBucket('::ffff:0102:0304')).toBe('1.2.3.4');
+    expect(mfaVerifyRateLimitIpBucket('1.2.3.4')).toBe('1.2.3.4');
+  });
+
   it('strips IPv6 zone identifiers', async () => {
     vi.resetModules();
     const { normalizeClientIp } = await import('@/lib/server/client-ip');

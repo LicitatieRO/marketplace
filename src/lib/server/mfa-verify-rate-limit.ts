@@ -54,6 +54,10 @@ export async function mfaVerifyReserveAttempt(
   return allowed ? 'allowed' : 'denied';
 }
 
-export async function mfaVerifyResetOnSuccess(userId: string, factorId: string): Promise<void> {
-  await mfaRateCall(userId, factorId, '', 'reset');
+export async function mfaVerifyResetOnSuccess(
+  userId: string,
+  factorId: string,
+  clientIp: string | null,
+): Promise<void> {
+  await mfaRateCall(userId, factorId, clientIp, 'reset');
 }

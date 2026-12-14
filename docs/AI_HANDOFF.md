@@ -57,12 +57,12 @@ No product PRs were open on `main` after #103 merged. Re-list with GitHub before
 
 ## Next migration / pgTAP numbers
 
-On `main` `a2a400e`, `supabase/migrations/` ends at `202611140022_notification_preview_retention.sql` (numbers 001–006, 010–022). `supabase/tests/` ends at `031_notification_preview_retention.test.sql` (001–010, 013, 015–019, 021–031).
+`supabase/migrations/` ends at `202612140049_account_delete_history_anonymize.sql` (…048 REPES RPC filter, 049 account-delete anonymise). `supabase/tests/` ends at `052_account_delete_prepare.test.sql` (…051 REPES categories, 052 account-delete prepare).
 
-- **Next migration: `023`**
-- **Next pgTAP: `032`**
+- **Next migration: `050`**
+- **Next pgTAP: `053`**
 
-#103 added migration `022` and pgTAP `031`. The judet FK index is planned as migration `023` in [marketplace#110](https://github.com/LicitatieRO/marketplace/issues/110).
+Account self-delete (#172): migration `049` grants `service_role` `USAGE` on schema `app`, adds tombstone profile + `account_delete_prepare`, and limits eligibility to active blockers (historical bids/reservations anonymised, not hard-deleted).
 
 ## Merge rule and process
 

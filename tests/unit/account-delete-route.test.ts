@@ -169,7 +169,7 @@ describe("POST /api/account/delete", () => {
       }),
     );
     expect(response.status).toBe(200);
-    expect(rpc).toHaveBeenCalledWith("account_delete_release_invites", {
+    expect(rpc).toHaveBeenCalledWith("account_delete_prepare", {
       p_user_id: "user-1",
     });
     expect(deleteUser).toHaveBeenCalledWith("user-1");
@@ -197,10 +197,10 @@ describe("POST /api/account/delete", () => {
     expect(body.error).not.toContain("bids_bidder_id_fkey");
   });
 
-  it("returns masked 503 when release invites fails", async () => {
+  it("returns masked 503 when prepare fails", async () => {
     rpc.mockResolvedValue({
       data: null,
-      error: { message: "release failed" },
+      error: { message: "prepare failed" },
     });
     const { POST } = await import("@/app/api/account/delete/route");
     const response = await POST(

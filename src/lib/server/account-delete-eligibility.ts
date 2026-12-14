@@ -11,9 +11,6 @@ export const ACCOUNT_DELETE_VIEWER_UNAVAILABLE_MESSAGE =
 export const ACCOUNT_DELETE_BLOCKED_MESSAGE =
   'Close or complete your published listings, active auctions, bids in ongoing auctions, open reservations or pending promotions before deleting your account, or send a deletion request to the data-protection contact in our privacy notice.';
 
-export const ACCOUNT_DELETE_HAS_HISTORY_MESSAGE =
-  "Your account can't be deleted automatically because it has activity on record. Your right to erasure still applies: send a deletion request to the data-protection contact in our privacy notice. We will reply within one month and tell you what we erase, anonymise or keep, and why.";
-
 export const ACCOUNT_DELETE_NOT_FOUND_MESSAGE = 'Account not found.';
 
 export type AccountDeleteBlockReason =
@@ -23,8 +20,7 @@ export type AccountDeleteBlockReason =
   | 'active_auctions'
   | 'open_bids'
   | 'open_reservations'
-  | 'open_promotions'
-  | 'has_history';
+  | 'open_promotions';
 
 /** Returns null when hard deletion may proceed; otherwise the blocking reason. */
 export async function accountDeleteBlockReason(

@@ -252,8 +252,8 @@ SELECT is(
   public.account_delete_eligibility(
     current_setting('test.history_user')::uuid
   ),
-  'has_history',
-  'favorites row yields has_history'
+  NULL,
+  'favorites row alone does not block delete after prepare'
 );
 RESET ROLE;
 
@@ -324,8 +324,8 @@ SELECT is(
   public.account_delete_eligibility(
     current_setting('test.history_user')::uuid
   ),
-  'has_history',
-  'closed listing yields has_history after publish block cleared'
+  NULL,
+  'closed listing alone does not block delete after prepare'
 );
 RESET ROLE;
 
@@ -844,8 +844,8 @@ SELECT is(
   public.account_delete_eligibility(
     current_setting('test.auction_owner')::uuid
   ),
-  'has_history',
-  'auction inviter still blocked via invited_by history'
+  NULL,
+  'invited_by history alone does not block delete after prepare'
 );
 SELECT is(
   public.account_delete_release_invites(

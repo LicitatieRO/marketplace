@@ -114,6 +114,28 @@ describe('mfa verify rate limit helpers', () => {
     expect(rpcCalls.at(-1)?.p_client_ip).toBe('');
   });
 
+  it('passes bucketed client IP on reset after successful verify', async () => {
+    const { mfaVerifyResetOnSuccess } = await import('@/lib/server/mfa-verify-rate-limit');
+    const uid = '10000000-0000-4000-8000-000000000007';
+    const fid = '20000000-0000-4000-8000-000000000008';
+    await mfaVerifyResetOnSuccess(uid, fid, '203.0.113.10');
+    const resetCall = rpcCalls.find((c) => c.p_operation === 'reset');
+    expect(resetCall?.p_user_id).toBe(uid);
+    expect(resetCall?.p_factor_id).toBe(fid);
+    expect(resetCall?.p_client_ip).toBe('203.0.113.10');
+  });
+
+  it('sends empty client IP on reset when IP was not tracked', async () => {
+    const { mfaVerifyResetOnSuccess } = await import('@/lib/server/mfa-verify-rate-limit');
+    await mfaVerifyResetOnSuccess(
+      '10000000-0000-4000-8000-000000000009',
+      '20000000-0000-4000-8000-00000000000a',
+      null,
+    );
+    const resetCall = rpcCalls.find((c) => c.p_operation === 'reset');
+    expect(resetCall?.p_client_ip).toBe('');
+  });
+
   it('fails closed when SUPABASE_SECRET_KEY is missing', async () => {
     delete process.env.SUPABASE_SECRET_KEY;
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});

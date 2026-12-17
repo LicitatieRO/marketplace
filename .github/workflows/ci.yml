@@ -28,21 +28,39 @@ jobs:
         with:
           node-version: '26'
           cache: npm
-      - name: CI classifier unit tests
-        run: node --test .github/scripts/classify-ci.test.mjs
       - name: Classify changed paths for selective CI
         id: classify
         env:
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_REF: ${{ github.ref }}
           CLASSIFY_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
-          CLASSIFY_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: bash .github/scripts/classify-output-step.sh
-      - name: Report selective CI tier
+          CLASSIFY_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+        shell: bash
         run: |
-          echo "Selective CI tier: ${{ steps.classify.outputs.tier }}"
-          echo "Quality mode: ${{ steps.classify.outputs.quality-mode }}"
-          echo "Reason: ${{ steps.classify.outputs.reason }}"
+          wrapper=.github/scripts/classify-output-step.sh
+          classifier=.github/scripts/classify-ci.mjs
+          trusted="$(mktemp -d)"
+          trap 'rm -rf -- "$trusted"' EXIT
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$CLASSIFY_BASE_SHA" =~ ^[a-f0-9]{40}$ ]] &&
+            git diff --quiet "$CLASSIFY_BASE_SHA" "$GITHUB_SHA" -- "$wrapper" "$classifier" .github/workflows &&
+            git show "$CLASSIFY_BASE_SHA:$wrapper" > "$trusted/classify-output-step.sh" &&
+            git show "$CLASSIFY_BASE_SHA:$classifier" > "$trusted/classify-ci.mjs" &&
+            bash "$trusted/classify-output-step.sh"; then
+            exit 0
+          fi
+          {
+            echo 'quality-mode=full'
+            echo 'backend-mode=full'
+            echo 'tier=full'
+            echo 'reason=Trusted classifier unavailable or CI policy changed'
+          } >> "$GITHUB_OUTPUT"
+      - name: Report selective CI tier
+        env:
+          TIER: ${{ steps.classify.outputs.tier }}
+          QUALITY_MODE: ${{ steps.classify.outputs.quality-mode }}
+          REASON: ${{ steps.classify.outputs.reason }}
+        run: |
+          echo "Selective CI tier: $TIER"
+          echo "Quality mode: $QUALITY_MODE"
+          echo "Reason: $REASON"
       - name: Docs-only lightweight verification
         if: steps.classify.outputs.quality-mode == 'minimal'
         run: node scripts/scan-secrets.mjs
@@ -50,6 +68,9 @@ jobs:
         if: steps.classify.outputs.quality-mode == 'minimal'
         run: |
           echo "Skipped on docs-only change: npm ci, delivery tests, dependency audit, lint, typecheck, unit tests, demo build."
+      - name: CI classifier unit tests
+        if: steps.classify.outputs.quality-mode == 'full'
+        run: node --test .github/scripts/classify-ci.test.mjs
       - name: Install dependencies for full quality suite
         if: steps.classify.outputs.quality-mode == 'full'
         run: npm ci
@@ -95,11 +116,27 @@ jobs:
       - name: Classify changed paths for selective CI
         id: classify
         env:
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_REF: ${{ github.ref }}
           CLASSIFY_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
-          CLASSIFY_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: bash .github/scripts/classify-output-step.sh
+          CLASSIFY_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+        shell: bash
+        run: |
+          wrapper=.github/scripts/classify-output-step.sh
+          classifier=.github/scripts/classify-ci.mjs
+          trusted="$(mktemp -d)"
+          trap 'rm -rf -- "$trusted"' EXIT
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$CLASSIFY_BASE_SHA" =~ ^[a-f0-9]{40}$ ]] &&
+            git diff --quiet "$CLASSIFY_BASE_SHA" "$GITHUB_SHA" -- "$wrapper" "$classifier" .github/workflows &&
+            git show "$CLASSIFY_BASE_SHA:$wrapper" > "$trusted/classify-output-step.sh" &&
+            git show "$CLASSIFY_BASE_SHA:$classifier" > "$trusted/classify-ci.mjs" &&
+            bash "$trusted/classify-output-step.sh"; then
+            exit 0
+          fi
+          {
+            echo 'quality-mode=full'
+            echo 'backend-mode=full'
+            echo 'tier=full'
+            echo 'reason=Trusted classifier unavailable or CI policy changed'
+          } >> "$GITHUB_OUTPUT"
       - name: Docs-only backend skip (required check success)
         if: steps.classify.outputs.backend-mode == 'skip'
         run: |

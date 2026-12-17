@@ -4,31 +4,33 @@ Version-controlled routing rules for [`.github/workflows/ci.yml`](../.github/wor
 
 ## Required check compatibility
 
-The job names below are designed for branch protection on `main`. **Branch protection is not yet enabled** on this repository (private-plan limits); once it is, both jobs should be required on every run:
+Both check names are stable for branch protection on `main`. The jobs run on standard GitHub-hosted Linux runners.
 
 | Job name (required) | Role |
 | --- | --- |
 | **Quality and demo build** | Delivery checks, secret scan, dependency audit, lint, typecheck, Vitest, demo build |
 | **Database and browser integration** | Local Supabase, pgTAP, concurrency script, production build, Playwright with `E2E_BACKEND=1` |
 
-Neither job may be **skipped** or left **pending**. Selective CI narrows **steps inside** each job; both jobs always complete with **`success`**.
+Selective CI skips steps within each job so both checks report a result. A failed verification step still fails its check.
 
 ## Path → verification matrix
 
-Changed paths are taken from `git diff --name-status` between the pull request base and head SHAs. Rename and copy lines contribute **both** the old and new paths (see `pathsFromNameStatus` in `classify-ci.mjs`) so a sensitive path cannot be hidden behind a docs-only rename target. If the diff cannot be computed, or any path is unclassified, the workflow falls back to the **full suite**.
+On a pull request, the workflow loads the classifier and its wrapper from the exact base commit. It classifies the tree GitHub actually checks out by verifying that the merge commit has the event's base and head as its first and second parents. Missing or unexpected revisions, unusable classifier output, changes to the classifier or workflows, deletions, renames, file-type changes, and unclassified paths all select the full suite. Renames appear as a deletion plus an addition, so moving a sensitive file into a documentation path still selects full verification.
+
+Treat CI policy changes as sensitive during review. A pull request can edit the workflow itself, so branch protection and review remain necessary controls.
 
 ### Docs-only
 
-**Paths:** `docs/**`, any `*.md`, `LICENSE*`, `.github/*.md` (markdown only under `.github/`, not workflows). Markdown under `supabase/**` or `.github/workflows/**` is **not** docs-only — it routes to the full suite (database or workflow buckets) via `classify-ci.mjs`.
+**Paths:** Markdown under `docs/`, root or top-level `.github/` Markdown, and root license files. Changes must be ordinary non-executable files.
 
 | Job | What runs |
 | --- | --- |
 | Quality and demo build | `node scripts/scan-secrets.mjs` only (no `npm ci`, lint, typecheck, unit tests, or demo build) |
 | Database and browser integration | Skip summary only (no Docker, Supabase, Playwright) |
 
-### Application (UI, unit tests, config — no DB/security/workflow)
+### Application and test changes
 
-**Paths:** `src/**` (except API routes below), `tests/**`, `public/**`, `next.config.ts`, `playwright.config.ts`, `vitest.config.ts`, `eslint.config.*`, `tsconfig.json`.
+**Paths:** Other `src/**` paths, `tests/**`, and `public/**` after the higher-risk rules below.
 
 | Job | What runs |
 | --- | --- |
@@ -37,7 +39,7 @@ Changed paths are taken from `git diff --name-status` between the pull request b
 
 ### Database, auth, authz, auction/reservation, concurrency
 
-**Paths:** `supabase/**`, `src/app/api/**`, `src/lib/security*`, `src/proxy.ts`, `scripts/test-concurrency.mjs`.
+**Paths:** `supabase/**`, application routes and middleware, account/auth/login/founder/workspace pages, `src/lib/**`, `src/server/**`, account/auth/bid/founder/MFA/payment and related components, and the concurrency runner.
 
 | Job | What runs |
 | --- | --- |
@@ -45,7 +47,7 @@ Changed paths are taken from `git diff --name-status` between the pull request b
 
 ### Dependencies and workflows
 
-**Paths:** `package*.json`, `.github/workflows/**`, `scripts/**`.
+**Paths:** Dependency manifests, lockfiles, npm configuration, `.github/` automation, `scripts/**`, and `.gitattributes`. Application and test-runner configuration also selects the full suite.
 
 | Job | What runs |
 | --- | --- |
@@ -53,7 +55,7 @@ Changed paths are taken from `git diff --name-status` between the pull request b
 
 ### Unclassified changes
 
-Any path outside the buckets above (for example `vercel.json`, `Dockerfile`, `.github/dependabot.yml`) triggers the **full suite**.
+Any path outside the buckets above (for example `vercel.json`, `Dockerfile`, `next.config.ts`) triggers the **full suite**.
 
 ### Release candidates (always full suite)
 

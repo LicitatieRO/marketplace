@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   bucketPath,
   classifyChangedFiles,
   shouldForceFullSuite,
   formatGithubOutput,
-  pathsFromNameStatus,
+  pathsFromRawDiff,
+  diffChangedFiles,
 } from './classify-ci.mjs';
 
 test('bucketPath recognizes documentation paths', () => {
@@ -40,13 +45,12 @@ test('bucketPath routes application paths', () => {
   assert.equal(bucketPath('src/components/Button.tsx'), 'app');
   assert.equal(bucketPath('tests/unit/foo.test.ts'), 'app');
   assert.equal(bucketPath('public/icon.svg'), 'app');
-  assert.equal(bucketPath('next.config.ts'), 'app');
-  assert.equal(bucketPath('eslint.config.mjs'), 'app');
+
 });
 
 test('bucketPath marks unclassified infrastructure', () => {
   assert.equal(bucketPath('vercel.json'), 'unknown');
-  assert.equal(bucketPath('.github/dependabot.yml'), 'unknown');
+  assert.equal(bucketPath('.github/dependabot.yml'), 'deps_workflow');
 });
 
 test('classifyChangedFiles selects docs-only tier', () => {
@@ -95,57 +99,80 @@ test('formatGithubOutput exposes modes for workflow steps', () => {
   assert.match(text, /backend-mode=skip/);
 });
 
-test('pathsFromNameStatus includes both sides of renames and copies', () => {
-  const renamed = pathsFromNameStatus(
-    'R100\tsupabase/migrations/001.sql\tdocs/migration-archive.md',
-  );
-  assert.deepEqual(renamed, [
-    'supabase/migrations/001.sql',
-    'docs/migration-archive.md',
-  ]);
-  const copied = pathsFromNameStatus(
-    'C90\t.github/workflows/ci.yml\t.github/workflows/ci-backup.yml',
-  );
-  assert.deepEqual(copied, [
-    '.github/workflows/ci.yml',
-    '.github/workflows/ci-backup.yml',
-  ]);
+test('raw diff rejects unsupported statuses, modes, and malformed streams', () => {
+  assert.deepEqual(pathsFromRawDiff(':000000 100644 0000000 abcd123 A\0docs/test.md\0'), ['docs/test.md']);
+  for (const header of [
+    ':100644 000000 abcd123 0000000 D',
+    ':100644 120000 abcd123 abcd321 T',
+    ':100644 100755 abcd123 abcd321 M',
+    ':100644 100644 abcd123 abcd321 R100',
+    ':100644 100644 abcd123 abcd321 C100',
+    ':100644 100644 abcd123 abcd321 A',
+    'unrecognized',
+  ]) {
+    assert.equal(pathsFromRawDiff(header + '\0docs/test.md\0'), null);
+  }
+  assert.equal(pathsFromRawDiff(':100644 100644 abcd123 abcd321 M\0docs/test.md'), null);
+  assert.equal(pathsFromRawDiff(':100644 100644 abcd123 abcd321 M\0\0'), null);
 });
 
-test('rename from full-suite path cannot downgrade tier', () => {
-  const renameStatus =
-    'R100\tpackage.json\tdocs/deprecated-package-json.md\n' +
-    'R100\tsupabase/seed.sql\tsrc/app/page.tsx';
-  const files = pathsFromNameStatus(renameStatus);
-  const result = classifyChangedFiles(files);
-  assert.equal(result.tier, 'full');
-  assert.equal(result.backendMode, 'full');
+test('unexpected paths and security or test configuration cannot narrow CI', () => {
+  for (const path of [
+    'docs/callback.sh', 'docs/line\nbreak.md', 'docs/unknown\uFFFD.md',
+    'src/app/auth/callback/route.ts', 'src/lib/content-security-policy.ts',
+    'src/lib/server/supabase.ts', 'src/components/mfa-unenroll-picker.tsx',
+    'src/components/payments/property-promo-panel.tsx', 'src/app/tiles/[...path]/route.ts',
+    'src/app/workspace/page.tsx', 'public/package.json', '.npmrc', '.gitattributes',
+    '.github/scripts/classify-ci.mjs', 'next.config.ts', 'vitest.config.ts',
+  ]) {
+    assert.equal(classifyChangedFiles([path]).tier, 'full', path);
+  }
 });
 
-test('name-only diff would miss rename source and wrongly downgrade', () => {
-  const renameOnlyNewPath = ['docs/migration-archive.md'];
-  const downgraded = classifyChangedFiles(renameOnlyNewPath);
-  assert.equal(downgraded.tier, 'docs-only');
-  const withBothPaths = pathsFromNameStatus(
-    'R100\tsupabase/migrations/001.sql\tdocs/migration-archive.md',
-  );
-  const safe = classifyChangedFiles(withBothPaths);
-  assert.equal(safe.tier, 'full');
-});
+test('selectivity requires the exact checked-out merge and expands deletions and renames', (t) => {
+  const repo = mkdtempSync(join(tmpdir(), 'ci-classifier-'));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const runGit = (file, args, options) => execFileSync(file, args, { ...options, cwd: repo });
+  const git = (...args) => runGit('git', args, { encoding: 'utf8' }).trim();
+  git('init', '-b', 'main');
+  git('config', 'user.email', 'synthetic@example.test');
+  git('config', 'user.name', 'Synthetic');
+  git('config', 'commit.gpgsign', 'false');
+  mkdirSync(join(repo, 'docs'));
+  writeFileSync(join(repo, 'docs', 'README.md'), 'original');
+  writeFileSync(join(repo, 'docs', 'delete.md'), 'original');
+  git('add', '.');
+  git('commit', '-m', 'base');
+  const base = git('rev-parse', 'HEAD');
 
-test('rename migration or API route into docs cannot downgrade tier', () => {
-  const migrationRename = pathsFromNameStatus(
-    'R100\tsupabase/migrations/20251114001_feature.sql\tdocs/migration-notes.md',
-  );
-  const migrationResult = classifyChangedFiles(migrationRename);
-  assert.equal(migrationResult.tier, 'full');
-  assert.equal(migrationResult.qualityMode, 'full');
-  assert.equal(migrationResult.backendMode, 'full');
+  git('checkout', '-b', 'pr');
+  writeFileSync(join(repo, 'docs', 'README.md'), 'changed');
+  git('commit', '-am', 'docs edit');
+  const docsHead = git('rev-parse', 'HEAD');
 
-  const apiRename = pathsFromNameStatus(
-    'R100\tsrc/app/api/marketplace/route.ts\tdocs/api-route-reference.md',
-  );
-  const apiResult = classifyChangedFiles(apiRename);
-  assert.equal(apiResult.tier, 'full');
-  assert.equal(apiResult.backendMode, 'full');
+  git('checkout', 'main');
+  git('merge', '--no-ff', 'pr', '-m', 'synthetic PR merge');
+  const merge = git('rev-parse', 'HEAD');
+  const files = diffChangedFiles(runGit, base, docsHead, merge);
+  assert.equal(classifyChangedFiles(files).tier, 'docs-only');
+  assert.equal(diffChangedFiles(runGit, docsHead, base, merge), null);
+  assert.equal(diffChangedFiles(runGit, base, docsHead, docsHead), null);
+  assert.equal(diffChangedFiles(runGit, '--output=unexpected', docsHead, merge), null);
+
+  for (const operation of ['rename', 'delete']) {
+    git('checkout', '-b', operation);
+    if (operation === 'rename') {
+      renameSync(join(repo, 'docs', 'delete.md'), join(repo, 'docs', 'renamed.md'));
+    } else {
+      rmSync(join(repo, 'docs', 'README.md'));
+    }
+    git('add', '-A');
+    git('commit', '-m', operation);
+    const head = git('rev-parse', 'HEAD');
+    git('checkout', 'main');
+    const parent = git('rev-parse', 'HEAD');
+    git('merge', '--no-ff', operation, '-m', 'synthetic PR merge');
+    const current = git('rev-parse', 'HEAD');
+    assert.equal(classifyChangedFiles(diffChangedFiles(runGit, parent, head, current)).tier, 'full');
+  }
 });

@@ -351,6 +351,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!running || !step || routeSatisfied) return;
+    let cancelled = false;
     void (async () => {
       if (step.requiresOwnerSession && !hasOwnerTourSession(viewerRef.current)) {
         return;
@@ -358,6 +359,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       if (state.tour === "buyer") {
         await tourListingPromiseRef.current;
       }
+      if (cancelled) return;
       const location = currentLocationPath();
       const onAdvanceRoute =
         Boolean(step.advanceRoute) && routeMatches(step.advanceRoute, location);
@@ -370,12 +372,17 @@ export function TourProvider({ children }: { children: ReactNode }) {
         navKeyRef.current = null;
         return;
       }
-      const navKey = `${stepRoute}:${state.stepIndex}`;
+      // The map can replace its query while a listing navigation is in flight.
+      // Reissue the navigation after that URL change, but deduplicate the same origin.
+      const navKey = `${state.stepIndex}:${location}->${stepRoute}`;
       if (navKeyRef.current !== navKey) {
         navKeyRef.current = navKey;
         router.push(stepRoute);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [
     routeSatisfied,
     running,
@@ -387,6 +394,18 @@ export function TourProvider({ children }: { children: ReactNode }) {
     pathname,
     locationQuery,
   ]);
+
+  useEffect(() => {
+    if (!running || step?.id !== "B8" || routeSatisfied) return;
+    // A map history update can cancel the listing transition and restore the
+    // same URL. Retry once if the browser is still on the map after navigation.
+    const retry = window.setTimeout(() => {
+      if (!routeMatches("/map", currentLocationPath())) return;
+      const listingRoute = resolveTourStepRoute(step, tourListingIdRef.current);
+      if (listingRoute) router.push(listingRoute);
+    }, 2_000);
+    return () => window.clearTimeout(retry);
+  }, [routeSatisfied, router, running, step]);
 
   useEffect(() => {
     if (!running || !step) {

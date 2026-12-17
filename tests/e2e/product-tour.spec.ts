@@ -230,9 +230,13 @@ test.describe("buyer product tour", () => {
             location.pathname !== "/map") return false;
           const url = new URL(location.href);
           url.searchParams.set("bbox", "25.90,44.20,26.10,44.45");
+          const mapUrl = location.href;
           window.history.replaceState(null, "", url);
+          window.history.replaceState(null, "", mapUrl);
           return true;
         });
+        // A prefetched listing can avoid fetching during the B8 transition.
+        if (!updatedMapUrl) return route.abort();
       }
       await route.continue();
     });

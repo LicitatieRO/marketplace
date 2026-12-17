@@ -76,6 +76,8 @@ When reporting CI cost or duration:
 
 **Expected savings (qualitative):** Docs-only pull requests avoid `npm ci`, application build, Supabase/Docker startup, pgTAP, concurrency runs, and Playwright — typically the largest share of backend job time. App-only pull requests still run E2E against local Supabase but skip pgTAP and concurrency when database and security paths are untouched. **Exact billable savings** should be measured after merge by comparing runner-minute summaries for representative PR types; do not invent precise percentages before measurement.
 
+For a docs-only pull request, read the tier in the Quality and demo build job and the skip reason in the Database and browser integration job.
+
 ## Local verification
 
 ```bash

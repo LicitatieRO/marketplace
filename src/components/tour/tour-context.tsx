@@ -370,7 +370,9 @@ export function TourProvider({ children }: { children: ReactNode }) {
         navKeyRef.current = null;
         return;
       }
-      const navKey = `${stepRoute}:${state.stepIndex}`;
+      // The map can replace its query while a listing navigation is in flight.
+      // Reissue the navigation after that URL change, but deduplicate the same origin.
+      const navKey = `${state.stepIndex}:${location}->${stepRoute}`;
       if (navKeyRef.current !== navKey) {
         navKeyRef.current = navKey;
         router.push(stepRoute);

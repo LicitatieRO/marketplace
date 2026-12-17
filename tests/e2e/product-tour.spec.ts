@@ -217,6 +217,32 @@ test.describe("buyer product tour", () => {
     }
   });
 
+  test("B8 reaches the listing when the map URL changes during navigation", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "Desktop map viewport update");
+    let updatedMapUrl = false;
+    await page.route(/\/listings\/[^/?]+\?_rsc=/, async (route) => {
+      if (!updatedMapUrl) {
+        updatedMapUrl = await page.evaluate(() => {
+          const dialog = document.querySelector('[data-testid="tour-dialog"]');
+          if (dialog?.getAttribute("data-tour-step") !== "B8" ||
+            location.pathname !== "/map") return false;
+          const url = new URL(location.href);
+          url.searchParams.set("bbox", "25.90,44.20,26.10,44.45");
+          window.history.replaceState(null, "", url);
+          return true;
+        });
+      }
+      await route.continue();
+    });
+
+    await advanceBuyerTourTo(page, "B8");
+    expect(updatedMapUrl).toBe(true);
+    await expect(page).toHaveURL(/\/listings\/[^/?]+$/);
+    await expect(page.locator('[data-tour="listing-detail-facts"]')).toBeVisible();
+  });
+
   test("B8 spotlight and Next control fit 1280x800 viewport", async ({
     page,
   }, testInfo) => {

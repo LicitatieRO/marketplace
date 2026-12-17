@@ -42,6 +42,10 @@ Mode remains **POC / Simulare**. Live deposits, wallets, and paid plans stay OFF
 
 Earlier handoff notes about “migrations not yet pushed” to staging may be stale after later deploys; confirm hosted schema against `main` before assuming drift. Do not run `supabase db push` or MCP `apply_migration` against hosted projects.
 
+## Marketplace CI
+
+Marketplace pull requests use standard GitHub-hosted CI. The two established checks and selective routing rules are documented in [CI policy](ci-policy.md).
+
 ## Backups
 
 Prod backups are handled outside this repo.

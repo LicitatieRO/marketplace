@@ -150,3 +150,52 @@ test("sale detail displays public offer and total asking price", async ({
     page.getByRole("heading", { name: "Hai să vorbim despre asta." }),
   ).toBeVisible();
 });
+
+test("sale listing without a tour displays the empty-tour copy", async ({ page }) => {
+  await page.goto("/listings/20000000-0000-4000-8000-000000000002");
+  await expect(
+    page.getByText("Tur virtual: nu a fost furnizat de proprietar.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+});
+
+
+test("360 tour respects consent, explicit opening and withdrawal", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("licitatiero-optional-content", "rejected");
+  });
+  const providerUrl = "https://kuula.co/share/collection/demo123";
+  let providerRequests = 0;
+  let popupCount = 0;
+  page.on("popup", () => { popupCount += 1; });
+  await page.context().route("https://kuula.co/**", async (route) => {
+    providerRequests += 1;
+    await route.fulfill({ contentType: "text/html", body: "Synthetic tour" });
+  });
+  await page.goto("/listings/20000000-0000-4000-8000-000000000001");
+  const tour = page.locator('[data-tour="listing-detail-facts"] .virtual-tour');
+  const open = tour.getByRole("button", { name: "Deschide turul 360°" });
+  const iframe = tour.locator("iframe");
+  await expect(open).toBeVisible();
+  await expect(iframe).toHaveCount(0);
+  await open.click();
+  await expect(page.getByTestId("cookie-consent-banner")).toBeVisible();
+  await expect(iframe).toHaveCount(0);
+  await page.getByTestId("cookie-consent-reject").click();
+  await tour.getByRole("link", { name: "Deschide pe site-ul furnizorului" }).click();
+  await expect(page.getByTestId("cookie-consent-banner")).toBeVisible();
+  expect(popupCount).toBe(0);
+  expect(providerRequests).toBe(0);
+  await page.getByTestId("cookie-consent-accept").click();
+  await expect(iframe).toHaveCount(0);
+  expect(providerRequests).toBe(0);
+  await open.click();
+  await expect(iframe).toHaveAttribute("src", providerUrl);
+  await expect(iframe).toHaveAttribute("referrerpolicy", "no-referrer");
+  await expect(iframe).toHaveAttribute("sandbox", "allow-scripts allow-same-origin allow-pointer-lock allow-popups");
+  await expect.poll(() => providerRequests).toBe(1);
+  await page.getByTestId("cookie-preferences-control").click();
+  await page.getByTestId("cookie-consent-reject").click();
+  await expect(iframe).toHaveCount(0);
+});

@@ -9,6 +9,7 @@ const MAP_LISTINGS_STABILITY_DEBOUNCE_STEPS = 3;
 const MOBILE_MAP_FIRST_LOAD_LISTINGS_REQUESTS = 2;
 
 const LISTINGS_MAP_MIN_ZOOM = 6;
+const LISTINGS_MAP_MAX_ZOOM = 17;
 
 const TILE_URL_PATTERN =
   /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/;
@@ -82,6 +83,15 @@ async function waitForMapBoundsIdle(page: Page, minRevision: number) {
     .toBeGreaterThanOrEqual(minRevision);
 }
 
+async function waitForMapZoom(page: Page, targetZoom: number) {
+  await expect
+    .poll(() => readMapZoom(page), {
+      timeout: 20_000,
+      intervals: [50, 150, 350],
+    })
+    .toBe(targetZoom);
+}
+
 async function waitForZoomOutDisabled(page: Page) {
   const zoomOut = page.locator(".leaflet-control-zoom-out");
   await expect
@@ -90,8 +100,8 @@ async function waitForZoomOutDisabled(page: Page) {
       intervals: [50, 150, 350],
     })
     .toBe(true);
-  const settledRevision = await readRevision(page);
-  await waitForMapBoundsIdle(page, settledRevision);
+  // Leaflet disables its control immediately, before the final debounced bounds update.
+  await waitForMapZoom(page, LISTINGS_MAP_MIN_ZOOM);
 }
 
 async function expectMapListingsQuietForDebounceSteps(
@@ -128,8 +138,13 @@ async function zoomInSteps(page: Page, steps: number) {
   for (let i = 0; i < steps; i += 1) {
     if (await zoomIn.isDisabled()) break;
     const revisionBeforeClick = await readRevision(page);
+    const targetZoom = Math.min(
+      LISTINGS_MAP_MAX_ZOOM,
+      (await readMapZoom(page)) + 1,
+    );
     await zoomIn.click({ force: true });
     await waitForMapBoundsIdle(page, revisionBeforeClick + 1);
+    await waitForMapZoom(page, targetZoom);
   }
 }
 
@@ -141,9 +156,14 @@ async function zoomOutUntilMinOrMaxClicks(
   let zoomClicks = 0;
   while (zoomClicks < maxClicks && !(await zoomOut.isDisabled())) {
     const revisionBeforeClick = await readRevision(page);
+    const targetZoom = Math.max(
+      LISTINGS_MAP_MIN_ZOOM,
+      (await readMapZoom(page)) - 1,
+    );
     await zoomOut.click({ force: true });
     zoomClicks += 1;
     await waitForMapBoundsIdle(page, revisionBeforeClick + 1);
+    await waitForMapZoom(page, targetZoom);
   }
   if (!(await zoomOut.isDisabled())) {
     await waitForZoomOutDisabled(page);
@@ -216,7 +236,6 @@ test.describe("listings map render stability (mobile)", () => {
       await expect
         .poll(() => mapApi.length, { timeout: 20_000, intervals: [50, 150, 350] })
         .toBeGreaterThan(beforeZoomOut);
-      expect(mapApi.length - beforeZoomOut).toBeLessThanOrEqual(4);
       expect(await readMapZoom(page)).toBeLessThan(mapZoomBefore);
     }
     await waitForZoomOutDisabled(page);
@@ -228,6 +247,9 @@ test.describe("listings map render stability (mobile)", () => {
       afterZoomRequestCount,
       settledRevision,
     );
+    if (zoomClicks > 0) {
+      expect(mapApi.length - beforeZoomOut).toBeLessThanOrEqual(4);
+    }
     await expect(page.locator(".leaflet-container")).toHaveCount(1);
   });
 });
@@ -291,9 +313,6 @@ test.describe("listings map render stability", () => {
       await expect
         .poll(() => mapApi.length, { timeout: 20_000, intervals: [50, 150, 350] })
         .toBeGreaterThan(beforeZoomOut);
-      expect(mapApi.length - beforeZoomOut).toBeLessThanOrEqual(
-        Math.min(zoomClicks, 6) + 1,
-      );
       expect(await readMapZoom(page)).toBeLessThan(mapZoomBeforeZoomOut);
     }
     await waitForZoomOutDisabled(page);
@@ -307,6 +326,11 @@ test.describe("listings map render stability", () => {
       afterZoomRequestCount,
       settledRevision,
     );
+    if (zoomClicks > 0) {
+      expect(mapApi.length - beforeZoomOut).toBeLessThanOrEqual(
+        Math.min(zoomClicks, 6) + 1,
+      );
+    }
     await expect(zoomOut).toBeDisabled();
     await expect(page.locator(".leaflet-container")).toHaveCount(1);
   });

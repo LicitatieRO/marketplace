@@ -2,6 +2,11 @@ import { spawnSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 
+// Both desktop tests generate a recovery token for the same seeded account.
+// A second generation can supersede the first token, so opt this file out of
+// fullyParallel while retaining an independent retry for either test.
+test.describe.configure({ mode: "default" });
+
 const recoveryMarker = /RECOVERY_CALLBACK=verified/;
 
 function resolveLocalServiceCredentials():

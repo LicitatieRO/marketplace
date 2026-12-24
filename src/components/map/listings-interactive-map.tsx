@@ -135,6 +135,9 @@ export function ListingsInteractiveMap({
         maxZoom: 17,
         maxBounds: ROMANIA_MAP_MAX_BOUNDS,
         scrollWheelZoom: true,
+        // Leaflet ignores new zoom requests during a viewport animation.
+        // Commit each input before the bounds debounce handles its query.
+        zoomAnimation: false,
       });
       mapRef.current = map;
 

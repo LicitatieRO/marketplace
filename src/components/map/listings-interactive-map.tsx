@@ -204,10 +204,9 @@ export function ListingsInteractiveMap({
             north: bounds.getNorth(),
           };
           const key = mapBboxQueryKey(payload, zoom);
-          if (key !== lastBoundsKeyRef.current) {
-            lastBoundsKeyRef.current = key;
-            onBoundsChangeRef.current?.(payload);
-          }
+          if (key === lastBoundsKeyRef.current) return;
+          lastBoundsKeyRef.current = key;
+          onBoundsChangeRef.current?.(payload);
           if (!disposed) {
             setMapZoom(zoom);
             setBoundsSettledRevision((revision) => revision + 1);

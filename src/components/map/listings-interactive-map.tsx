@@ -25,10 +25,7 @@ import { MapExtractBoundsOverlay } from "./map-extract-bounds-overlay";
 const LISTINGS_MAP_INITIAL_ZOOM = 11;
 
 type Leaflet = typeof import("leaflet");
-type MarkerClusterGroup = import("leaflet").LayerGroup & {
-  clearLayers: () => void;
-  addLayer: (layer: import("leaflet").Layer) => void;
-};
+type MarkerClusterGroup = import("leaflet.markercluster").MarkerClusterGroup;
 
 function buildListingMarkers(
   L: Leaflet,
@@ -128,9 +125,7 @@ export function ListingsInteractiveMap({
     void (async () => {
       const L = (await import("leaflet")).default;
       await import("leaflet/dist/leaflet.css");
-      await import("leaflet.markercluster");
-      await import("leaflet.markercluster/dist/MarkerCluster.css");
-      await import("leaflet.markercluster/dist/MarkerCluster.Default.css");
+      const { MarkerClusterGroup } = await import("leaflet.markercluster");
       if (disposed) return;
 
       const map = L.map(root, {
@@ -157,12 +152,13 @@ export function ListingsInteractiveMap({
       basemapCleanup = attachment.cleanup;
       if (!disposed) setBasemapRevision((v) => v + 1);
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const cluster = (L as any).markerClusterGroup({
+      const cluster = new MarkerClusterGroup({
         maxClusterRadius: 50,
         spiderfyOnMaxZoom: true,
         showCoverageOnHover: false,
-        iconCreateFunction: (group: { getChildCount: () => number }) => {
+        clusterLabel: (group) =>
+          formatMapClusterAriaLabel(group.getChildCount(), languageRef.current),
+        iconCreateFunction: (group) => {
           const count = group.getChildCount();
           const size = count < 10 ? 36 : count < 100 ? 44 : 52;
           const ariaLabel = formatMapClusterAriaLabel(
@@ -175,9 +171,10 @@ export function ListingsInteractiveMap({
             iconSize: [size, size],
           });
         },
-      }) as MarkerClusterGroup;
+      });
       clusterRef.current = cluster;
-      map.addLayer(cluster);
+      // The plugin's types target Leaflet 2, but its runtime is also a Leaflet 1.9 Layer.
+      map.addLayer(cluster as MarkerClusterGroup & import("leaflet").Layer);
 
       buildListingMarkers(
         L,

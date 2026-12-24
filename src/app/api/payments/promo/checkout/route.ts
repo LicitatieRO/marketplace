@@ -1,10 +1,9 @@
 import { assertSameOrigin, requestOrigin } from '@/lib/security';
 import { requireUser } from '@/lib/server/auth';
-import { createPromoCheckoutSession } from '@/lib/payments/checkout';
+import { createPromoCheckoutSession, retrievePromoCheckoutSession } from '@/lib/payments/checkout';
 import { listingIdsForProperty, loadWorkspaceForOwner } from '@/lib/payments/property-owner';
 import { databaseFailure, failure, json, readJson } from '@/lib/server/http';
 import { paymentsServiceClient } from '@/lib/server/payments-db';
-import { getStripeClient } from '@/lib/server/stripe';
 import {
   assertStripeKeysNotLive,
   paymentsBlockedResponse,
@@ -74,8 +73,7 @@ export async function POST(request: Request) {
       });
     }
     if (prepared.reused && prepared.stripe_session_id) {
-      const stripe = getStripeClient();
-      const existing = stripe ? await stripe.checkout.sessions.retrieve(prepared.stripe_session_id) : null;
+      const existing = await retrievePromoCheckoutSession(prepared.stripe_session_id);
       if (existing?.url) {
         return json({
           data: {

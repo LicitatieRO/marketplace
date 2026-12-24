@@ -3,6 +3,9 @@ import type Stripe from 'stripe';
 import { PROMO_AMOUNT_MINOR, PROMO_CURRENCY, promoCheckoutExpiresAtUnix } from '@/lib/payments/constants';
 import { getStripeClient, paymentsCheckoutMode } from '@/lib/server/stripe';
 
+// Keep the Checkout wire contract stable across Stripe SDK upgrades.
+const CHECKOUT_API_VERSION = '2026-11-18.endive';
+
 export function checkoutProductName(): string {
   return 'POC / Simulare — Listing promotion (7 days / test mode)';
 }
@@ -49,13 +52,18 @@ export async function createPromoCheckoutSession(input: {
         ...(input.listingRentId ? { listing_rent_id: input.listingRentId } : {}),
       },
     },
-    { idempotencyKey: input.promoId },
+    { apiVersion: CHECKOUT_API_VERSION, idempotencyKey: input.promoId },
   );
   if (session.livemode !== false) {
     throw new Error('Stripe returned a livemode checkout session; blocked.');
   }
   if (!session.url) throw new Error('Stripe checkout URL missing.');
   return { url: session.url, sessionId: session.id };
+}
+
+export async function retrievePromoCheckoutSession(sessionId: string): Promise<Stripe.Checkout.Session | null> {
+  const stripe = getStripeClient();
+  return stripe ? stripe.checkout.sessions.retrieve(sessionId, {}, { apiVersion: CHECKOUT_API_VERSION }) : null;
 }
 
 export function digestStripeEvent(event: Stripe.Event): string {

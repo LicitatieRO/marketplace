@@ -269,29 +269,34 @@ test.describe("buyer product tour", () => {
     await expect(facts).toBeVisible();
     const spotlight = page.locator(".tour-spotlight");
     await expect(spotlight).toBeVisible();
-    await expect(async () => {
-      const factsBox = await facts.boundingBox();
-      const spotBox = await spotlight.boundingBox();
-      expect(factsBox).not.toBeNull();
-      expect(spotBox).not.toBeNull();
-      expect(boxesIntersect(factsBox!, spotBox!)).toBe(true);
-    }).toPass({ timeout: 10_000 });
     const next = page.getByTestId("tour-next");
-    const nextBox = await next.boundingBox();
-    expect(nextBox).not.toBeNull();
-    const viewport = page.viewportSize()!;
-    expect(nextBox!.y + nextBox!.height).toBeLessThanOrEqual(viewport.height);
-    expect(nextBox!.x + nextBox!.width).toBeLessThanOrEqual(viewport.width);
-    expect(nextBox!.y).toBeGreaterThanOrEqual(0);
-    expect(nextBox!.x).toBeGreaterThanOrEqual(0);
     await expect(page.getByTestId("tour-back")).toBeVisible();
     const dialog = page.getByTestId("tour-dialog");
-    const dialogBox = await dialog.boundingBox();
     const banner = page.getByTestId("cookie-consent-banner");
-    const bannerBox = await banner.boundingBox();
-    expect(dialogBox).not.toBeNull();
-    expect(bannerBox).not.toBeNull();
-    expect(boxesIntersect(dialogBox!, bannerBox!)).toBe(false);
+    const viewport = page.viewportSize()!;
+    // The consent change mounts the banner before the tour recalculates its
+    // inset. Require the complete layout on consecutive animation frames.
+    await expect(async () => {
+      for (let frame = 0; frame < 2; frame += 1) {
+        await page.evaluate(() => new Promise<void>((resolve) => {
+          requestAnimationFrame(() => resolve());
+        }));
+        const [factsBox, spotBox, nextBox, dialogBox, bannerBox] = await Promise.all(
+          [facts, spotlight, next, dialog, banner].map((element) => element.boundingBox()),
+        );
+        expect(factsBox).not.toBeNull();
+        expect(spotBox).not.toBeNull();
+        expect(nextBox).not.toBeNull();
+        expect(dialogBox).not.toBeNull();
+        expect(bannerBox).not.toBeNull();
+        expect(boxesIntersect(factsBox!, spotBox!)).toBe(true);
+        expect(nextBox!.y + nextBox!.height).toBeLessThanOrEqual(viewport.height);
+        expect(nextBox!.x + nextBox!.width).toBeLessThanOrEqual(viewport.width);
+        expect(nextBox!.y).toBeGreaterThanOrEqual(0);
+        expect(nextBox!.x).toBeGreaterThanOrEqual(0);
+        expect(boxesIntersect(dialogBox!, bannerBox!)).toBe(false);
+      }
+    }).toPass({ timeout: 10_000 });
   });
 });
 

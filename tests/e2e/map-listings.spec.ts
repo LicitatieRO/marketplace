@@ -1,5 +1,5 @@
 import { MAP_BOUNDS_DEBOUNCE_MS } from "@/lib/map-bounds-query";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { switchPocDemoPersona } from "./helpers/poc-demo-switcher";
 
 /** Debounced quiet periods after pan/zoom (each step waits one bounds debounce). */
@@ -136,16 +136,29 @@ async function panListingsMap(page: Page) {
 async function zoomInSteps(page: Page, steps: number) {
   const zoomIn = page.locator(".leaflet-control-zoom-in");
   for (let i = 0; i < steps; i += 1) {
-    if (await zoomIn.isDisabled()) break;
-    const revisionBeforeClick = await readRevision(page);
-    const targetZoom = Math.min(
-      LISTINGS_MAP_MAX_ZOOM,
-      (await readMapZoom(page)) + 1,
-    );
-    await zoomIn.click({ force: true });
-    await waitForMapBoundsIdle(page, revisionBeforeClick + 1);
-    await waitForMapZoom(page, targetZoom);
+    if (!(await zoomOneStep(page, zoomIn, 1))) break;
   }
+}
+
+async function zoomOneStep(page: Page, control: Locator, direction: -1 | 1) {
+  const map = page.getByTestId("listings-map-interactive");
+  const readSettledViewport = () =>
+    map.evaluate((element) => ({
+      zoom: Number(element.getAttribute("data-map-zoom")),
+      revision: Number(element.getAttribute("data-map-bounds-settled-revision")),
+    }));
+  const before = await readSettledViewport();
+  const target = before.zoom + direction;
+  if (target < LISTINGS_MAP_MIN_ZOOM || target > LISTINGS_MAP_MAX_ZOOM) return false;
+  await expect(control).toBeEnabled();
+  await control.click();
+  await expect
+    .poll(async () => {
+      const current = await readSettledViewport();
+      return { zoom: current.zoom, revisionAdvanced: current.revision > before.revision };
+    }, { timeout: 20_000, intervals: [50, 150, 350] })
+    .toEqual({ zoom: target, revisionAdvanced: true });
+  return true;
 }
 
 async function zoomOutUntilMinOrMaxClicks(
@@ -154,20 +167,10 @@ async function zoomOutUntilMinOrMaxClicks(
 ): Promise<{ zoomOut: ReturnType<Page["locator"]>; zoomClicks: number }> {
   const zoomOut = page.locator(".leaflet-control-zoom-out");
   let zoomClicks = 0;
-  while (zoomClicks < maxClicks && !(await zoomOut.isDisabled())) {
-    const revisionBeforeClick = await readRevision(page);
-    const targetZoom = Math.max(
-      LISTINGS_MAP_MIN_ZOOM,
-      (await readMapZoom(page)) - 1,
-    );
-    await zoomOut.click({ force: true });
+  while (zoomClicks < maxClicks && (await zoomOneStep(page, zoomOut, -1))) {
     zoomClicks += 1;
-    await waitForMapBoundsIdle(page, revisionBeforeClick + 1);
-    await waitForMapZoom(page, targetZoom);
   }
-  if (!(await zoomOut.isDisabled())) {
-    await waitForZoomOutDisabled(page);
-  }
+  await waitForZoomOutDisabled(page);
   return { zoomOut, zoomClicks };
 }
 

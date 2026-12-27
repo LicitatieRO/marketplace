@@ -88,7 +88,17 @@ test("reset password screen shows the signed-in account email", async ({
   callback.searchParams.set("token_hash", tokenHash!);
   callback.searchParams.set("type", "recovery");
   callback.searchParams.set("next", "/account?mode=reset");
-  await page.goto(callback.toString(), { waitUntil: "networkidle" });
+  const sessionLoaded = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      response.url().includes("/api/session") &&
+      response.ok(),
+  );
+  await Promise.all([
+    page.waitForURL(/mode=reset/),
+    page.goto(callback.toString()),
+  ]);
+  await sessionLoaded;
   await expect(page).toHaveURL(/mode=reset/);
   await expect(page.getByTestId("reset-session-email")).toContainText(testEmail);
 });

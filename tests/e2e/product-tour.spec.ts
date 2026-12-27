@@ -247,6 +247,48 @@ test.describe("buyer product tour", () => {
     await expect(page.locator('[data-tour="listing-detail-facts"]')).toBeVisible();
   });
 
+  test("B8 mobile sheet leaves documents and 360 control unobstructed", async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== "mobile",
+      "375×812 bottom-sheet regression runs on the mobile project",
+    );
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await advanceBuyerTourTo(page, "B8");
+    await expectStepReady(page);
+    const dialog = page.getByTestId("tour-dialog");
+    await expect(dialog).toHaveClass(/tour-dialog--sheet/);
+    const docs = page.getByTestId("listing-document-qualification-row");
+    const tourBlock = page
+      .locator(
+        '[data-tour="listing-detail-facts"] .virtual-tour, [data-tour="listing-detail-facts"] .virtual-tour button, [data-tour="listing-detail-facts"] .listing-tour-facts-bundle .muted.small',
+      )
+      .first();
+    await expect(docs).toBeVisible();
+    await expect(tourBlock).toBeVisible();
+    const next = page.getByTestId("tour-next");
+    const viewport = page.viewportSize()!;
+    await expect(async () => {
+      for (let frame = 0; frame < 2; frame += 1) {
+        await page.evaluate(() => new Promise<void>((resolve) => {
+          requestAnimationFrame(() => resolve());
+        }));
+        const [dialogBox, docsBox, tourBox, nextBox] = await Promise.all(
+          [dialog, docs, tourBlock, next].map((element) => element.boundingBox()),
+        );
+        expect(dialogBox).not.toBeNull();
+        expect(docsBox).not.toBeNull();
+        expect(tourBox).not.toBeNull();
+        expect(nextBox).not.toBeNull();
+        expect(boxesIntersect(dialogBox!, docsBox!)).toBe(false);
+        expect(boxesIntersect(dialogBox!, tourBox!)).toBe(false);
+        expect(nextBox!.y + nextBox!.height).toBeLessThanOrEqual(viewport.height);
+      }
+    }).toPass({ timeout: 10_000 });
+  });
+
   test("B8 spotlight and Next control fit 1280x800 viewport", async ({
     page,
   }, testInfo) => {

@@ -57,6 +57,10 @@ npm run test:e2e
 
 If `.env.local` already exists and you need demo mode, temporarily rename it (see above) so the dev server does not pick up backend public keys from disk.
 
+### Opt-in visual regression
+
+Screenshot baselines for home, listing detail, account, and workspace across RO/EN, light/dark, and mobile/desktop viewports are **not** part of default CI. Use `npm run test:e2e:visual` and `npm run test:e2e:visual:update` with `playwright.visual.config.ts`. See [visual-regression runbook](runbooks/visual-regression.md).
+
 ### Local Supabase and backend / production-mode tests
 
 When you need the local Supabase stack, install **Docker Desktop** in **per-user WSL 2** mode (WSL 2 based engine, per-user installation). A per-user Docker Desktop install does not require administrator rights, but **enabling WSL 2 for the first time does require administrator elevation and may need a reboot**. After Docker is running, follow the same flow as on Linux/macOS (`npx --no-install supabase start ...`, `npm run db:reset`, `npm run local:env`). `docker run --network host` is Linux-specific; do not assume it works on Docker Desktop for Windows.

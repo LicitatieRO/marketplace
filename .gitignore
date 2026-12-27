@@ -12,6 +12,7 @@ coverage/
 supabase/.temp/
 supabase/.branches/
 .local-stack.json
+.load-stress/
 dev/lightweight/.runtime/
 
 .next

@@ -44,6 +44,14 @@ export function validateLoopbackUrl(label, raw, opts = {}) {
   if (!isLoopbackHost(url.hostname)) {
     return `${label} must target loopback localhost, 127.0.0.1, or ::1 (got ${url.hostname})`;
   }
+  if (url.protocol === 'postgres:' || url.protocol === 'postgresql:') {
+    for (const key of url.searchParams.keys()) {
+      const lower = key.toLowerCase();
+      if (lower === 'host' || lower === 'hostaddr') {
+        return `${label} must not include ${key} query parameter (overrides connection host)`;
+      }
+    }
+  }
   return null;
 }
 
@@ -118,9 +126,14 @@ export function formatSummaryLine(name, scenario) {
   return `${name}: ${scenario.total} reqs, ${errPct}% err, p50 ${p50s}, p95 ${p95s}${tput}`;
 }
 
+/** @param {string | URL} input @param {RequestInit} [init] */
+export function fetchLoopback(input, init = {}) {
+  return fetch(input, { ...init, redirect: 'error' });
+}
+
 async function loginSession(appUrl, email, password) {
   const started = performance.now();
-  const response = await fetch(new URL('/api/auth', appUrl), {
+  const response = await fetchLoopback(new URL('/api/auth', appUrl), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: appUrl.replace(/\/$/, '') },
     body: JSON.stringify({ action: 'login', email, password }),
@@ -139,7 +152,7 @@ async function httpGet(appUrl, path, cookie) {
   try {
     const headers = {};
     if (cookie) headers.Cookie = cookie;
-    const response = await fetch(new URL(path, appUrl), { headers });
+    const response = await fetchLoopback(new URL(path, appUrl), { headers });
     const latencyMs = performance.now() - started;
     return { ok: response.ok, latencyMs, status: response.status };
   } catch {

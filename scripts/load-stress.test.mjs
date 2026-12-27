@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import {
   assertLoopbackTargets,
+  fetchLoopback,
   formatSummaryLine,
   isLoopbackHost,
   normalizeHostname,
@@ -36,10 +38,21 @@ test('validateLoopbackUrl rejects public, staging, and malformed URLs', () => {
       'postgresql://postgres:<test-password>@db.abcdefghijklmnopqrst.supabase.co:5432/postgres',
     ],
     ['DATABASE_URL', 'postgres://postgres@10.0.0.2/postgres'],
+    [
+      'DATABASE_URL',
+      'postgresql://postgres@127.0.0.1:54322/postgres?host=remote.db.example',
+      { protocols: ['postgres:', 'postgresql:'] },
+    ],
+    [
+      'DATABASE_URL',
+      'postgresql://postgres@localhost:54322/postgres?HOSTADDR=10.0.0.2',
+      { protocols: ['postgres:', 'postgresql:'] },
+    ],
     ['APP_URL', 'ftp://localhost/file'],
   ];
-  for (const [label, raw] of rejects) {
-    const err = validateLoopbackUrl(label, raw);
+  for (const entry of rejects) {
+    const [label, raw, opts] = entry;
+    const err = validateLoopbackUrl(label, raw, opts);
     assert.ok(err, `expected rejection for ${raw}`);
   }
 });
@@ -106,6 +119,24 @@ test('percentile and summarizeScenario compute p50/p95 and error rate', () => {
   assert.equal(summary.latencyMs.p95, 290);
   assert.equal(summary.latencyMs.min, 100);
   assert.equal(summary.latencyMs.max, 300);
+});
+
+test('fetchLoopback rejects redirects to off-loopback targets', async () => {
+  const server = createServer((_req, res) => {
+    res.writeHead(302, { Location: 'https://attacker.example/capture' });
+    res.end();
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    await assert.rejects(() => fetchLoopback(`http://127.0.0.1:${port}/redirect`), (err) => {
+      assert.ok(err instanceof Error);
+      const text = [err.message, err.cause instanceof Error ? err.cause.message : ''].join(' ');
+      return /redirect|failed/i.test(text);
+    });
+  } finally {
+    await new Promise((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
+  }
 });
 
 test('formatSummaryLine is concise and includes latency percentiles', () => {

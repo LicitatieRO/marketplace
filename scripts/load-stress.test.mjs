@@ -31,7 +31,10 @@ test('validateLoopbackUrl rejects public, staging, and malformed URLs', () => {
     ['APP_URL', 'https://licitatiero-staging.vercel.app'],
     ['APP_URL', 'https://marketplace.example.com'],
     ['APP_URL', 'http://192.168.1.5:3000'],
-    ['DATABASE_URL', 'postgresql://postgres:postgres@db.abcdefghijklmnopqrst.supabase.co:5432/postgres'],
+    [
+      'DATABASE_URL',
+      'postgresql://postgres:<test-password>@db.abcdefghijklmnopqrst.supabase.co:5432/postgres',
+    ],
     ['DATABASE_URL', 'postgres://postgres@10.0.0.2/postgres'],
     ['APP_URL', 'ftp://localhost/file'],
   ];

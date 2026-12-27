@@ -99,4 +99,18 @@ describe('server error privacy', () => {
     const response = databaseFailure({ code: 'P0001', message: 'Auction is not accepting bids' });
     expect(await response.json()).toEqual({ error: 'Auction is not accepting bids' });
   });
+
+  it('maps PostgreSQL deadlock (40P01) to a safe client retry message', async () => {
+    const response = databaseFailure({
+      code: '40P01',
+      message: 'deadlock detected while locking tuple (12,34) in relation "profiles"',
+    });
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body).toEqual({
+      error: 'Another update is in progress. Wait a moment and try again.',
+      code: 'deadlock',
+    });
+    expect(JSON.stringify(body)).not.toContain('profiles');
+  });
 });

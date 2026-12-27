@@ -84,6 +84,9 @@ export function databaseFailure(error:{code?:string;message?:string}){
   'Viewing rate limit exceeded',
  ]);
  const message=error.message||'';
+ if(error.code==='40P01'){
+  return json({error:'Another update is in progress. Wait a moment and try again.',code:'deadlock'},409);
+ }
  const expected=['P0001','42501','23505','23514'].includes(error.code||'');
  return json({error:expected&&safeMessages.has(message)?message:'This change is unavailable. Refresh and try again.'},error.code==='42501'?403:409);
 }

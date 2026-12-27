@@ -5,8 +5,8 @@ SELECT plan(8);
 SELECT ok(
   strpos(pg_get_functiondef('public.start_auction(uuid,text,text,timestamptz,timestamptz,bigint,bigint)'::regprocedure), 'lock_marketplace_user') > 0
     AND strpos(pg_get_functiondef('public.start_auction(uuid,text,text,timestamptz,timestamptz,bigint,bigint)'::regprocedure), 'lock_marketplace_user')
-      < strpos(pg_get_functiondef('public.start_auction(uuid,text,text,timestamptz,timestamptz,bigint,bigint)'::regprocedure), 'FROM app.properties'),
-  'start_auction locks profiles before properties'
+      < strpos(pg_get_functiondef('public.start_auction(uuid,text,text,timestamptz,timestamptz,bigint,bigint)'::regprocedure), 'FROM app.listings'),
+  'start_auction locks profiles before listings'
 );
 
 SELECT ok(

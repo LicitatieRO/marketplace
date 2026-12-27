@@ -29,7 +29,7 @@ import {
   computeDesktopDialogStyle,
   cookieBannerInsetPx,
   measureElementRect,
-  settleScroll,
+  scrollTargetForTourStep,
   waitForVisibleRect,
   type SpotlightRect,
 } from "@/lib/tour/tour-layout";
@@ -288,17 +288,36 @@ export function TourProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const measureTarget = useCallback(
-    async (element: Element) => {
-      element.scrollIntoView({
-        block: "center",
-        inline: "nearest",
-        behavior: "auto",
-      });
-      await settleScroll(true);
+    async (
+      element: Element,
+      layout?: { mobileSheet: boolean; stepId?: string },
+    ) => {
+      await scrollTargetForTourStep(
+        element,
+        layout ?? { mobileSheet: false },
+        reducedMotion,
+      );
       await waitForVisibleRect(element);
       setTargetRect(measureElementRect(element));
     },
-    [],
+    [reducedMotion],
+  );
+
+  const measureActiveTarget = useCallback(
+    (element: Element) => {
+      const useMobileSheet =
+        mobile &&
+        step &&
+        placementForStep(step, true) === "sheet" &&
+        !state.targetMissing;
+      return measureTarget(
+        element,
+        useMobileSheet
+          ? { mobileSheet: true, stepId: step.id }
+          : { mobileSheet: false },
+      );
+    },
+    [measureTarget, mobile, state.targetMissing, step],
   );
 
   useEffect(() => {
@@ -306,7 +325,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       setCookieLayoutTick((n) => n + 1);
       const el = activeTargetRef.current;
       if (el && document.documentElement.contains(el)) {
-        void measureTarget(el);
+        void measureActiveTarget(el);
       }
     };
     window.addEventListener(OPTIONAL_CONTENT_CHANGED_EVENT, onCookieLayout);
@@ -315,7 +334,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       window.removeEventListener(OPTIONAL_CONTENT_CHANGED_EVENT, onCookieLayout);
       window.removeEventListener("resize", onCookieLayout);
     };
-  }, [measureTarget]);
+  }, [measureActiveTarget]);
 
   const advanceStep = useCallback(() => {
     if (isLast) finishTour();
@@ -485,21 +504,21 @@ export function TourProvider({ children }: { children: ReactNode }) {
       setTargetRect(measureElementRect(result.element));
       resolvedStepIdRef.current = step.id;
       setWaiting(false);
-      await measureTarget(result.element);
+      await measureActiveTarget(result.element);
       if (cancelled) return;
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [running, step?.id, routeSatisfied, state.stepIndex, measureTarget]);
+  }, [running, step?.id, routeSatisfied, state.stepIndex, measureActiveTarget]);
 
   useEffect(() => {
     if (!running || !step || state.targetMissing) return;
     const onResize = () => {
       const el = activeTargetRef.current;
       if (el && document.documentElement.contains(el)) {
-        void measureTarget(el);
+        void measureActiveTarget(el);
       }
     };
     window.addEventListener("resize", onResize);
@@ -508,7 +527,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onResize, true);
     };
-  }, [running, step, pathname, state.targetMissing, measureTarget]);
+  }, [running, step, pathname, state.targetMissing, measureActiveTarget]);
 
   useEffect(() => {
     if (!running || !step || step.action !== "required" || state.targetMissing) {

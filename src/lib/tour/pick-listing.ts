@@ -26,6 +26,17 @@ function withAuction(listings: Listing[]): Listing[] {
   return listings.filter((item) => item.auction_id);
 }
 
+export function listingHasVirtualTour(listing: Listing): boolean {
+  return Boolean(listing.tour_url?.trim());
+}
+
+function sortLiveByEndingSoonest(listings: Listing[]): Listing[] {
+  return [...listings].sort(
+    (a, b) =>
+      new Date(a.ends_at!).getTime() - new Date(b.ends_at!).getTime(),
+  );
+}
+
 /** Prefer the demo sale listing when still relevant; otherwise best-effort auction pick. */
 export function pickTourListingId(
   listings: Listing[],
@@ -34,7 +45,8 @@ export function pickTourListingId(
   const preferred = listings.find((item) => item.id === preferredId);
   if (preferred) {
     const phase = tourAuctionPhase(preferred);
-    if (phase === "live" || phase === "scheduled") return preferred.id;
+    if (phase === "scheduled") return preferred.id;
+    if (phase === "live" && listingHasVirtualTour(preferred)) return preferred.id;
   }
 
   const candidates = withAuction(listings);
@@ -42,11 +54,9 @@ export function pickTourListingId(
     (item) => tourAuctionPhase(item) === "live",
   );
   if (live.length) {
-    live.sort(
-      (a, b) =>
-        new Date(a.ends_at!).getTime() - new Date(b.ends_at!).getTime(),
-    );
-    return live[0]!.id;
+    const withTour = live.filter(listingHasVirtualTour);
+    const pool = withTour.length ? withTour : live;
+    return sortLiveByEndingSoonest(pool)[0]!.id;
   }
 
   const scheduled = candidates.filter(

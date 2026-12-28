@@ -10,7 +10,8 @@ const tourStorageInit = {
   optional: "accepted" as const,
 };
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.tags.includes("@fresh")) return;
   await page.addInitScript((init) => {
     localStorage.setItem("licitatiero-language", init.language);
     localStorage.setItem("licitatiero-theme", init.theme);
@@ -43,8 +44,9 @@ function boxesIntersect(
 async function advanceBuyerTourTo(
   page: import("@playwright/test").Page,
   stepId: string,
+  url = "/?tour=buyer",
 ) {
-  await page.goto("/?tour=buyer");
+  await page.goto(url);
   for (const step of BUYER_TOUR_STEPS) {
     const dialog = page.getByTestId("tour-dialog");
     await expect(dialog).toHaveAttribute("data-tour-step", step.id, {
@@ -247,6 +249,38 @@ test.describe("buyer product tour", () => {
     await expect(page.locator('[data-tour="listing-detail-facts"]')).toBeVisible();
   });
 
+  test("B8 fits above consent for a fresh visitor", { tag: "@fresh" }, async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile");
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await advanceBuyerTourTo(page, "B8", "/?tour=1");
+    const sheet = page.getByTestId("tour-dialog");
+    const banner = page.getByTestId("cookie-consent-banner");
+    const next = page.getByTestId("tour-next");
+    const facts = page.locator('[data-tour="listing-detail-facts"]');
+    await expect(sheet).toHaveClass(/tour-dialog--sheet/);
+    await expect(banner).toBeVisible();
+    await expect(async () => {
+      const dialog = (await sheet.boundingBox())!;
+      expect(dialog.y).toBeGreaterThanOrEqual(0);
+      expect(dialog.y + dialog.height).toBeLessThanOrEqual((await banner.boundingBox())!.y);
+      for (const item of [
+        page.getByTestId("listing-price-per-sqm"),
+        page.getByTestId("listing-document-qualification-row"),
+        facts.locator(".virtual-tour button, :scope > .muted.small"),
+      ]) {
+        const box = (await item.boundingBox())!;
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(dialog.y);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(375);
+      }
+    }).toPass({ timeout: 10_000 });
+    await expect(next).toBeInViewport({ ratio: 1 });
+    await next.click();
+    await expect(sheet).toHaveAttribute("data-tour-step", "B9");
+  });
   test("B8 mobile sheet leaves documents and 360 control unobstructed", async ({
     page,
   }, testInfo) => {

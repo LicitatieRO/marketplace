@@ -102,14 +102,16 @@ function placementForStep(
   return step.placement;
 }
 
-function clipPathForRect(rect: SpotlightRect | null): string | undefined {
+function clipPathForRect(rect: SpotlightRect | null, interactive: boolean): string | undefined {
   if (!rect) return undefined;
   const pad = 6;
   const t = Math.max(0, rect.top - pad);
   const l = Math.max(0, rect.left - pad);
   const r = l + rect.width + pad * 2;
   const b = t + rect.height + pad * 2;
-  return `polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, ${l}px ${t}px, ${r}px ${t}px, ${r}px ${b}px, ${l}px ${b}px, ${l}px ${t}px)`;
+  // Only B8 should pass pointer events through to the highlighted facts.
+  const rule = interactive ? "evenodd" : "nonzero";
+  return `polygon(${rule}, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, ${l}px ${t}px, ${r}px ${t}px, ${r}px ${b}px, ${l}px ${b}px, ${l}px ${t}px)`;
 }
 
 export function TourProvider({ children }: { children: ReactNode }) {
@@ -297,8 +299,9 @@ export function TourProvider({ children }: { children: ReactNode }) {
         layout ?? { mobileSheet: false },
         reducedMotion,
       );
+      if (activeTargetRef.current !== element) return;
       await waitForVisibleRect(element);
-      setTargetRect(measureElementRect(element));
+      if (activeTargetRef.current === element) setTargetRect(measureElementRect(element));
     },
     [reducedMotion],
   );
@@ -448,6 +451,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
       return;
     }
     let cancelled = false;
+    let observer: ResizeObserver | undefined;
     if (resolvedStepIdRef.current !== step.id) {
       activeTargetRef.current = null;
       resolvedStepIdRef.current = null;
@@ -504,12 +508,22 @@ export function TourProvider({ children }: { children: ReactNode }) {
       setTargetRect(measureElementRect(result.element));
       resolvedStepIdRef.current = step.id;
       setWaiting(false);
+      if (step.id === "B8") {
+        // Listing content can shift the facts after navigation without a scroll event.
+        observer = new ResizeObserver(() => {
+          if (!cancelled && result.element.isConnected) {
+            void measureActiveTarget(result.element);
+          }
+        });
+        observer.observe(document.body);
+        observer.observe(result.element);
+      }
       await measureActiveTarget(result.element);
-      if (cancelled) return;
     })();
 
     return () => {
       cancelled = true;
+      observer?.disconnect();
     };
   }, [running, step?.id, routeSatisfied, state.stepIndex, measureActiveTarget]);
 
@@ -683,7 +697,11 @@ export function TourProvider({ children }: { children: ReactNode }) {
       >
         <div
           className="tour-backdrop"
-          style={{ clipPath: centeredMissing ? undefined : clipPathForRect(targetRect) }}
+          style={{
+            clipPath: centeredMissing
+              ? undefined
+              : clipPathForRect(targetRect, step.id === "B8" && !waiting && routeSatisfied),
+          }}
           aria-hidden="true"
           onClick={endTour}
         />

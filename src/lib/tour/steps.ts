@@ -141,7 +141,7 @@ export const BUYER_TOUR_STEPS: TourStepDefinition[] = [
       "EUR/m², documente după calificare (simulare) și tur 360° la cerere, în același bloc.",
     bodyEn:
       "EUR/m², post-qualification documents (simulated), and an on-demand 360° tour, in one block.",
-    placement: "left",
+    placement: "right",
     mobilePlacement: "sheet",
     action: "optional",
   },

@@ -4928,12 +4928,12 @@ input::-webkit-inner-spin-button {
   display: flow-root;
 }
 
-/* Keep the three highlighted facts together while the B8 sheet is open. */
-html:has(.tour-dialog--sheet[data-tour-step="B8"]) {
+/* Keep the three highlighted facts together while the B8 dialog is open. */
+html:has(.tour-dialog[data-tour-step="B8"]) {
   scroll-behavior: auto;
 }
 
-body:has(.tour-dialog--sheet[data-tour-step="B8"]) .listing-tour-facts-bundle {
+body:has(.tour-dialog[data-tour-step="B8"]) .listing-tour-facts-bundle {
   .tour-heading h3,
   .detail-section > :not(.highlight-row),
   .highlight-row > :not([data-testid="listing-document-qualification-row"]),

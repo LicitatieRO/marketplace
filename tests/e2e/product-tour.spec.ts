@@ -10,7 +10,8 @@ const tourStorageInit = {
   optional: "accepted" as const,
 };
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.tags.includes("@fresh")) return;
   await page.addInitScript((init) => {
     localStorage.setItem("licitatiero-language", init.language);
     localStorage.setItem("licitatiero-theme", init.theme);
@@ -43,8 +44,9 @@ function boxesIntersect(
 async function advanceBuyerTourTo(
   page: import("@playwright/test").Page,
   stepId: string,
+  url = "/?tour=buyer",
 ) {
-  await page.goto("/?tour=buyer");
+  await page.goto(url);
   for (const step of BUYER_TOUR_STEPS) {
     const dialog = page.getByTestId("tour-dialog");
     await expect(dialog).toHaveAttribute("data-tour-step", step.id, {
@@ -245,6 +247,92 @@ test.describe("buyer product tour", () => {
     expect(updatedMapUrl).toBe(true);
     await expect(page).toHaveURL(/\/listings\/[^/?]+$/);
     await expect(page.locator('[data-tour="listing-detail-facts"]')).toBeVisible();
+  });
+
+  test("B8 facts remain visible and reachable for a fresh visitor", { tag: "@fresh" }, async ({ page, request }, info) => {
+    test.setTimeout(90_000);
+    const mobile = info.project.name === "mobile";
+    const viewport = mobile ? { width: 375, height: 812 } : { width: 1280, height: 800 };
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await advanceBuyerTourTo(page, "B8", "/?tour=1");
+    const sheet = page.getByTestId("tour-dialog");
+    const banner = page.getByTestId("cookie-consent-banner");
+    const next = page.getByTestId("tour-next");
+    const facts = page.locator('[data-tour="listing-detail-facts"]');
+    await expect(facts).toBeVisible({ timeout: 20_000 });
+    const listingPath = new URL(page.url()).pathname;
+    expect(listingPath).toMatch(/^\/listings\/[^/]+$/);
+    const response = await request.get("/api" + listingPath);
+    expect(response.ok()).toBe(true);
+    const { data } = await response.json();
+    // The local backend seed may lack a tour. Never accept fallback text
+    // when the selected listing actually supplies a launcher.
+    if (process.env.E2E_BACKEND !== "1") expect(data.tour_url).toBeTruthy();
+    const tour = facts.locator(data.tour_url ? ".virtual-tour button" : ":scope > .muted.small");
+    await expect(banner).toBeVisible();
+    const checkFacts = async () => {
+      const dialog = (await sheet.boundingBox())!;
+      await expect(sheet).toBeInViewport({ ratio: 1 });
+      expect(dialog.y + dialog.height).toBeLessThanOrEqual((await banner.boundingBox())!.y);
+      for (const item of [
+        page.getByTestId("listing-price-per-sqm"),
+        page.getByTestId("listing-document-qualification-row"),
+        tour,
+        next,
+      ]) {
+        const box = (await item.boundingBox())!;
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+        if (item !== next) {
+          expect(boxesIntersect(box, dialog)).toBe(false);
+          if (mobile) expect(box.y + box.height).toBeLessThanOrEqual(dialog.y);
+        }
+        expect(await item.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        })).toBe(true);
+      }
+    };
+    await expect(checkFacts).toPass({ timeout: 10_000 });
+    // Simulate content arriving above the facts after navigation settles.
+    await page.addStyleTag({ content: ".detail-main { padding-top: 900px; overflow-anchor: none; }" });
+    await expect(checkFacts).toPass({ timeout: 10_000 });
+    await next.click();
+    await expect(sheet).toHaveAttribute("data-tour-step", "B9");
+    await page.getByTestId("tour-back").click();
+    await expect(sheet).toHaveAttribute("data-tour-step", "B8");
+    await expect(checkFacts).toPass({ timeout: 10_000 });
+    if (data.tour_url) {
+      await expect(sheet).not.toHaveAttribute("aria-modal", "true");
+      const reject = page.getByTestId("cookie-consent-reject");
+      await reject.focus();
+      await page.keyboard.press("Enter");
+      await expect(banner).toBeHidden();
+      const close = page.getByTestId("tour-close");
+      await next.focus();
+      await page.keyboard.press("Tab");
+      await expect(close).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(tour).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(close).toBeFocused();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await expect(reject).toBeFocused();
+      await expect(facts.locator("iframe")).toHaveCount(0);
+      await page.keyboard.press("Enter");
+      await expect(banner).toBeHidden();
+      await expect(tour).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByTestId("tour-skip")).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(tour).toBeFocused();
+    } else {
+      await expect(sheet).toHaveAttribute("aria-modal", "true");
+    }
   });
 
   test("B8 mobile sheet leaves documents and 360 control unobstructed", async ({

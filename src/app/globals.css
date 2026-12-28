@@ -4837,6 +4837,9 @@ input::-webkit-inner-spin-button {
     bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     left: calc(12px + env(safe-area-inset-left, 0px));
   }
+  .cookie-consent-sheet {
+    display: block;
+  }
   .cookie-consent-sheet .button {
     min-height: 44px;
   }
@@ -4925,6 +4928,39 @@ input::-webkit-inner-spin-button {
   display: flow-root;
 }
 
+/* Keep the three highlighted facts together while the B8 dialog is open. */
+html:has(.tour-dialog[data-tour-step="B8"]) {
+  scroll-behavior: auto;
+}
+
+body:has(.tour-dialog[data-tour-step="B8"]) .listing-tour-facts-bundle {
+  .tour-heading h3,
+  .detail-section > :not(.highlight-row),
+  .highlight-row > :not([data-testid="listing-document-qualification-row"]),
+  .detail-specs > :not([data-testid="listing-price-per-sqm"]) {
+    display: none;
+  }
+
+  .detail-specs {
+    grid-template-columns: 1fr;
+    padding-bottom: 8px;
+  }
+
+  .detail-section,
+  .virtual-tour {
+    padding-block: 8px;
+  }
+
+  .tour-heading {
+    gap: 6px;
+  }
+
+  .virtual-tour,
+  .tour-heading p,
+  .highlight-row {
+    margin: 0;
+  }
+}
 .tour-root {
   position: fixed;
   inset: 0;

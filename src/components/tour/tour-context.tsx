@@ -54,7 +54,7 @@ import {
 } from "@/lib/tour/storage";
 import type { TourKind, TourStepDefinition, TourStepPlacement } from "@/lib/tour/types";
 import { handleTourDialogTabKey } from "@/lib/tour/focus-trap";
-import { OPTIONAL_CONTENT_CHANGED_EVENT } from "@/lib/optional-content-events";
+import { OPEN_COOKIE_PREFERENCES_EVENT, OPTIONAL_CONTENT_CHANGED_EVENT } from "@/lib/optional-content-events";
 import { waitForTarget } from "@/lib/tour/wait-for-target";
 
 type TourContextValue = {
@@ -141,6 +141,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
   const isFirst = state.stepIndex <= 0;
   const isLast = state.stepIndex >= total - 1;
   const [targetRect, setTargetRect] = useState<SpotlightRect | null>(null);
+  const [tourLauncher, setTourLauncher] = useState<HTMLButtonElement | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -504,6 +505,9 @@ export function TourProvider({ children }: { children: ReactNode }) {
         return;
       }
       activeTargetRef.current = result.element;
+      setTourLauncher(step.id === "B8"
+        ? result.element.querySelector<HTMLButtonElement>(".virtual-tour button")
+        : null);
       dispatch({ type: "TARGET_FOUND" });
       setTargetRect(measureElementRect(result.element));
       resolvedStepIdRef.current = step.id;
@@ -593,12 +597,40 @@ export function TourProvider({ children }: { children: ReactNode }) {
     advanceStep();
   }, [advanceStep, router, state.targetMissing, step]);
 
+  const launcher = running && step?.id === "B8" && routeSatisfied &&
+    !state.targetMissing && !waiting && targetRect ? tourLauncher : null;
+
+  useEffect(() => {
+    if (!launcher) return;
+    let frame = 0;
+    let fromLauncher = false;
+    const onOpen = () => {
+      if (document.activeElement !== launcher) return;
+      fromLauncher = true;
+      frame = requestAnimationFrame(() => {
+        setCookieLayoutTick((n) => n + 1);
+        document.querySelector<HTMLButtonElement>('[data-testid="cookie-consent-reject"]')?.focus();
+      });
+    };
+    const onChoice = () => {
+      if (fromLauncher) launcher.focus({ preventScroll: true });
+      fromLauncher = false;
+    };
+    window.addEventListener(OPEN_COOKIE_PREFERENCES_EVENT, onOpen);
+    window.addEventListener(OPTIONAL_CONTENT_CHANGED_EVENT, onChoice);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener(OPEN_COOKIE_PREFERENCES_EVENT, onOpen);
+      window.removeEventListener(OPTIONAL_CONTENT_CHANGED_EVENT, onChoice);
+    };
+  }, [launcher]);
+
   useEffect(() => {
     if (!running) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const dialog = dialogRef.current;
-      if (dialog && event.target instanceof Node && dialog.contains(event.target)) {
-        handleTourDialogTabKey(event, dialog);
+      if (dialog && event.target instanceof Node && (dialog.contains(event.target) || event.target === launcher)) {
+        handleTourDialogTabKey(event, dialog, launcher);
       }
       const tag = (event.target as HTMLElement).tagName;
       if (
@@ -625,7 +657,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dispatch, endTour, isFirst, onPrimary, running]);
+  }, [dispatch, endTour, isFirst, launcher, onPrimary, running]);
 
   useEffect(() => {
     if (!running || !step) return;
@@ -721,7 +753,7 @@ export function TourProvider({ children }: { children: ReactNode }) {
           ref={dialogRef}
           className={`tour-dialog${sheetMode ? " tour-dialog--sheet" : ""}${centeredMissing ? " tour-dialog--center" : ""}`}
           role="dialog"
-          aria-modal="true"
+          aria-modal={launcher ? undefined : true}
           aria-labelledby="tour-dialog-title"
           aria-describedby="tour-dialog-body"
           tabIndex={-1}

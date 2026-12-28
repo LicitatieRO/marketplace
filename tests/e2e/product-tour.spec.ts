@@ -305,6 +305,34 @@ test.describe("buyer product tour", () => {
     await page.getByTestId("tour-back").click();
     await expect(sheet).toHaveAttribute("data-tour-step", "B8");
     await expect(checkFacts).toPass({ timeout: 10_000 });
+    if (data.tour_url) {
+      await expect(sheet).not.toHaveAttribute("aria-modal", "true");
+      const reject = page.getByTestId("cookie-consent-reject");
+      await reject.focus();
+      await page.keyboard.press("Enter");
+      await expect(banner).toBeHidden();
+      const close = page.getByTestId("tour-close");
+      await next.focus();
+      await page.keyboard.press("Tab");
+      await expect(close).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(tour).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(close).toBeFocused();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await expect(reject).toBeFocused();
+      await expect(facts.locator("iframe")).toHaveCount(0);
+      await page.keyboard.press("Enter");
+      await expect(banner).toBeHidden();
+      await expect(tour).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByTestId("tour-skip")).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(tour).toBeFocused();
+    } else {
+      await expect(sheet).toHaveAttribute("aria-modal", "true");
+    }
   });
 
   test("B8 mobile sheet leaves documents and 360 control unobstructed", async ({

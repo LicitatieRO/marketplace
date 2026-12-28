@@ -10,6 +10,7 @@ export function focusableElementsIn(container: HTMLElement): HTMLElement[] {
 export function handleTourDialogTabKey(
   event: KeyboardEvent,
   container: HTMLElement,
+  launcher?: HTMLButtonElement | null,
 ): void {
   if (event.key !== "Tab") return;
   const nodes = focusableElementsIn(container);
@@ -19,6 +20,18 @@ export function handleTourDialogTabKey(
   }
   const active = document.activeElement;
   const currentIndex = nodes.findIndex((node) => node === active);
+  if (launcher) {
+    if (active === launcher) {
+      event.preventDefault();
+      nodes[event.shiftKey ? nodes.length - 1 : 0].focus();
+      return;
+    }
+    if (currentIndex === (event.shiftKey ? 0 : nodes.length - 1)) {
+      event.preventDefault();
+      launcher.focus({ preventScroll: true });
+      return;
+    }
+  }
   if (event.shiftKey) {
     if (currentIndex <= 0) {
       event.preventDefault();

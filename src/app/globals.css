@@ -4550,7 +4550,7 @@ input::-webkit-inner-spin-button {
     top: 80px;
     min-height: 70vh;
   }
-  .listings-map-mobile-toggle {
+  .listings-map-toolbar-head .listings-map-mobile-toggle {
     display: none;
   }
 }
@@ -5125,4 +5125,201 @@ body:has(.tour-dialog[data-tour-step="B8"]) .listing-tour-facts-bundle {
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.15));
+}
+
+/* Keep account controls and public destinations reachable through zoom and rotation. */
+.site-header .header-inner {
+  height: auto;
+  min-height: 90px;
+  padding-inline: clamp(16px, 2.4vw, 36px);
+  column-gap: 20px;
+}
+.site-header .desktop-nav {
+  flex-wrap: wrap;
+  margin-left: 0;
+  gap: 2px clamp(12px, 1.4vw, 24px);
+}
+.desktop-nav a,
+.header-actions > :is(button, a),
+.header-actions .tour-header-button,
+.listing-learning-links a,
+.catalogue-compare {
+  min-height: 44px;
+}
+.desktop-nav a:first-child:after {
+  bottom: 1px;
+}
+.header-actions {
+  flex-shrink: 0;
+}
+.header-actions .theme-button,
+.header-actions .mobile-menu,
+.header-actions .locale-button {
+  min-width: 44px;
+}
+.listing-learning-links,
+.draft-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  margin-block: 16px;
+}
+.listing-learning-links a,
+.catalogue-compare {
+  display: inline-flex;
+  align-items: center;
+}
+.draft-controls {
+  background: var(--soft);
+  padding: 14px;
+  border-radius: 8px;
+}
+.draft-controls small {
+  flex-basis: 100%;
+  line-height: 1.5;
+}
+.draft-controls button {
+  min-height: 44px;
+}
+.results-heading {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.comparison-page :is(.stack-form, .grid, select),
+.listings-map-layout > *,
+.editor-panel :is(label, input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.comparison-scroll {
+  overscroll-behavior-inline: contain;
+  overflow-wrap: anywhere;
+}
+.comparison-scroll th,
+.comparison-scroll td {
+  min-width: 9.5rem;
+}
+.comparison-scroll th:first-child {
+  min-width: 6rem;
+  width: 23%;
+  background: var(--surface);
+}
+.comparison-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.comparison-hint {
+  display: none;
+}
+@media (min-width: 1024px) and (max-width: 1210px) {
+  .site-header .header-inner {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 16px;
+    padding-top: 12px;
+  }
+  .site-header .desktop-nav {
+    grid-row: 2;
+    grid-column: span 2;
+    justify-content: space-between;
+    font-size: 13px;
+  }
+}
+@media (max-width: 1023px) {
+  .site-header .header-inner {
+    min-height: 72px;
+    gap: 4px;
+    flex-wrap: wrap;
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  }
+  .site-header .desktop-nav {
+    display: none;
+  }
+  .header-actions {
+    gap: 4px;
+  }
+  .header-actions .mobile-menu {
+    display: inline-flex;
+  }
+  .site-header .mobile-navigation {
+    display: flex;
+    flex-direction: column;
+    padding: 4px 20px 12px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .mobile-navigation :is(a, button) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 0.9375rem;
+  }
+  .mobile-navigation > a + a {
+    border-top: 1px solid var(--line);
+  }
+  .listings-map-toolbar-head .listings-map-mobile-toggle {
+    min-height: 44px;
+    padding-inline: 14px;
+  }
+  .workspace-tabs {
+    gap: 4px 14px;
+    flex-wrap: wrap;
+  }
+  :is(.editor-panel, .account-form-wrap, .comparison-page, .search-panel, .offer-panel)
+    :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+    font-size: max(16px, 1rem);
+    min-height: 44px;
+    scroll-margin-block: 20dvh;
+  }
+  :is(.workspace-page, .account-form-wrap, .search-panel, .offer-panel, .listings-map-page, .hero-cta-row)
+    :is(.button, .text-button, .filter-button, .search-button, .upload-control) {
+    min-height: 44px;
+    text-wrap: pretty;
+  }
+  .workspace-page,
+  .detail-page {
+    overflow-wrap: anywhere;
+    padding-bottom: max(4rem, calc(3rem + env(safe-area-inset-bottom)));
+  }
+  .editor-panel > .button {
+    scroll-margin-bottom: calc(3rem + env(safe-area-inset-bottom));
+  }
+  .comparison-hint {
+    display: block;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  .comparison-scroll th:first-child {
+    position: sticky;
+    left: 0;
+    max-width: 7rem;
+  }
+  .comparison-scroll :is(td, th) {
+    padding: 10px 8px;
+  }
+}
+@media (max-width: 400px) {
+  .header-actions .locale-button > svg {
+    display: none;
+  }
+  .site-header .brand {
+    font-size: 20px;
+  }
+  .site-header .brand-symbol {
+    margin-right: 1px;
+  }
+  .results-heading h2 {
+    flex-wrap: wrap;
+  }
+  .comparison-scroll th:first-child {
+    position: static;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html, html:focus-within, .comparison-scroll {
+    scroll-behavior: auto;
+  }
 }

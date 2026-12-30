@@ -1,3 +1,4 @@
+import { parseComparisonQuery } from "./listing-comparison";
 import { isAllowedMapNextPath } from "./map-next-path";
 
 export class RequestError extends Error {
@@ -44,6 +45,17 @@ function isAllowedReturnPath(decoded: string): boolean {
   )
     return false;
   if (pathOnly === "/") return true;
+  if (decoded === "/academy" || decoded === "/rewards" || decoded === "/compare") return true;
+  if (pathOnly === "/academy") {
+    return /^\/academy\?listing=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(decoded);
+  }
+  if (pathOnly === "/compare") {
+    // Match only the comparison form's public parameters, including the empty third slot.
+    if (!/^\/compare\?(?:ids=[0-9a-f,-]*(?:&ids=[0-9a-f,-]*){0,2}|property=[0-9a-f-]+)$/i.test(decoded)) return false;
+    const params = new URLSearchParams(decoded.slice("/compare?".length));
+    const query = parseComparisonQuery({ ids: params.getAll("ids"), property: params.getAll("property") });
+    return query.kind === "ids" || query.kind === "property";
+  }
   if (pathOnly === "/map") return isAllowedMapNextPath(decoded);
   if (LISTING_PATH.test(pathOnly)) return true;
   if (pathOnly === "/workspace") return true;

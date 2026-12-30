@@ -1,5 +1,6 @@
 "use client";
 import {
+  Suspense,
   createContext,
   useCallback,
   useContext,
@@ -9,6 +10,13 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
+import {
+  safeLocalStorageGetItem as readPreference,
+  safeLocalStorageSetItem as writePreference,
+} from "@/lib/safe-browser-storage";
+import { cleanPropertyDrafts } from "@/lib/property-draft";
+import { buildAccountSignInUrl } from "@/lib/security";
 import {
   ArrowUpRight,
   Check,
@@ -20,7 +28,7 @@ import {
   X,
 } from "lucide-react";
 import type { MapTileClientConfig } from "@/lib/map-tile-client";
-import type { Language, Viewer } from "@/lib/types";
+import type { Language, Viewer, TransactionType } from "@/lib/types";
 import { localizedMessage, translate } from "@/lib/i18n";
 import { PocSiteBanner } from "@/components/disclosures/poc-disclosure";
 import { StagingDemoBanner } from "@/components/disclosures/staging-demo-banner";
@@ -37,7 +45,24 @@ import { TourHeaderMenu, TourMobileNav } from "@/components/tour/tour-header-men
 import { TourShell } from "@/components/tour/tour-shell";
 import { createMutationInflightGuard } from "@/lib/mutation-inflight";
 type Theme = "system" | "light" | "dark";
+// Retain the list view across client navigation without persisting search terms.
+function useCatalogueControls() {
+  const [transaction, setTransaction] = useState<TransactionType>("sale");
+  const [query, setQuery] = useState("");
+  const [neighborhood, setNeighborhood] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [rooms, setRooms] = useState("");
+  const [propertyType, setPropertyType] = useState("");
+  const [sort, setSort] = useState("recommended");
+  const [advanced, setAdvanced] = useState(false);
+  return {
+    transaction, setTransaction, query, setQuery, neighborhood, setNeighborhood,
+    maxPrice, setMaxPrice, rooms, setRooms, propertyType, setPropertyType,
+    sort, setSort, advanced, setAdvanced,
+  };
+}
 type Platform = {
+  catalogue: ReturnType<typeof useCatalogueControls>;
   language: Language;
   t: (ro: string, en: string) => string;
   configured: boolean;
@@ -57,6 +82,28 @@ export function usePlatform() {
   return value;
 }
 
+function AccountEntry({ onNavigate }: { onNavigate?: () => void }) {
+  const { t, viewer } = usePlatform();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const query = params.toString();
+  const resume = ["/compare", "/academy", "/rewards"].includes(pathname);
+  const target = resume
+    ? buildAccountSignInUrl(pathname === "/rewards" || !query ? pathname : pathname + "?" + query)
+    : "/account";
+  return (
+    <Link
+      className={onNavigate ? undefined : "account-button"}
+      href={viewer ? "/workspace" : target}
+      data-tour="account-entry"
+      onClick={onNavigate}
+    >
+      {viewer ? t("Spațiul meu", "My workspace") : t("Intră în cont", "Sign in")}
+      {!onNavigate && <ArrowUpRight size={15} />}
+    </Link>
+  );
+}
+
 export function PlatformProvider({
   children,
   configured,
@@ -70,10 +117,30 @@ export function PlatformProvider({
   stagingDemoBanner?: boolean;
   mapTileConfig: MapTileClientConfig;
 }) {
+  const catalogue = useCatalogueControls();
   const [language, setLanguage] = useState<Language>("ro");
   const [theme, setTheme] = useState<Theme>("system");
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [menu, setMenu] = useState(false);
+  const menuToggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenu(false);
+        menuToggle.current?.focus();
+      }
+    }
+    function closeOnBack() {
+      setMenu(false);
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("popstate", closeOnBack);
+    return () => {
+      document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("popstate", closeOnBack);
+    };
+  }, [menu]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [dualGuestView, setDualGuestView] = useState(false);
   const [catalogueMapPath, setCatalogueMapPath] = useState("/map");
@@ -95,6 +162,7 @@ export function PlatformProvider({
     try {
       const response = await fetch("/api/session", { cache: "no-store" });
       const body = await response.json();
+      if (response.ok) cleanPropertyDrafts(body.data?.id);
       setViewer(body.data || null);
       if (body.data) {
         const workspace = await fetch("/api/workspace", { cache: "no-store" });
@@ -112,7 +180,7 @@ export function PlatformProvider({
   }, []);
   useEffect(() => {
     queueMicrotask(() => {
-      const saved = localStorage.getItem("licitatiero-language");
+      const saved = readPreference("licitatiero-language");
       setLanguage(
         saved === "ro" || saved === "en"
           ? saved
@@ -120,7 +188,7 @@ export function PlatformProvider({
             ? "en"
             : "ro",
       );
-      const storedTheme = localStorage.getItem("licitatiero-theme");
+      const storedTheme = readPreference("licitatiero-theme");
       if (storedTheme === "light" || storedTheme === "dark")
         setTheme(storedTheme);
       syncDualGuestOverlay();
@@ -143,17 +211,18 @@ export function PlatformProvider({
   const toggleLanguage = () => {
     const next = language === "ro" ? "en" : "ro";
     setLanguage(next);
-    localStorage.setItem("licitatiero-language", next);
+    writePreference("licitatiero-language", next);
   };
   const cycleTheme = () => {
     const next =
       theme === "system" ? "light" : theme === "light" ? "dark" : "system";
     setTheme(next);
-    localStorage.setItem("licitatiero-theme", next);
+    writePreference("licitatiero-theme", next);
   };
   return (
     <Context.Provider
       value={{
+        catalogue,
         language,
         t,
         configured,
@@ -201,6 +270,8 @@ export function PlatformProvider({
               {t("Pentru proprietari", "For owners")}
               <ArrowUpRight size={13} />
             </Link>
+            <Link href="/academy">{t("Academie", "Academy")}</Link>
+            <Link href="/rewards">{t("Recompense", "Rewards")}</Link>
           </nav>
           <div className="header-actions">
             <TourHeaderMenu />
@@ -230,20 +301,13 @@ export function PlatformProvider({
             >
               {theme === "dark" ? <Moon size={17} /> : <Sun size={17} />}
             </button>
-            <Link
-              className="account-button"
-              href={effectiveViewer ? "/workspace" : "/account"}
-              data-tour="account-entry"
-            >
-              {effectiveViewer
-                ? t("Spațiul meu", "My workspace")
-                : t("Intră în cont", "Sign in")}
-              <ArrowUpRight size={15} />
-            </Link>
+            <Suspense fallback={null}><AccountEntry /></Suspense>
             <button
               className="icon-button mobile-menu"
+              ref={menuToggle}
               aria-expanded={menu}
-              aria-label={t("Deschide meniul", "Open menu")}
+              aria-controls={menu ? "mobile-navigation" : undefined}
+              aria-label={menu ? t("Închide meniul", "Close menu") : t("Deschide meniul", "Open menu")}
               onClick={() => setMenu(!menu)}
             >
               {menu ? <X /> : <Menu />}
@@ -251,7 +315,7 @@ export function PlatformProvider({
           </div>
         </div>
         {menu && (
-          <nav className="mobile-navigation">
+          <nav id="mobile-navigation" className="mobile-navigation" aria-label={t("Navigare mobilă", "Mobile navigation")}>
             <TourMobileNav onNavigate={() => setMenu(false)} />
             <Link href="/" onClick={() => setMenu(false)}>
               {t("Descoperă locuințe", "Find a home")}
@@ -267,15 +331,11 @@ export function PlatformProvider({
             <Link href="/workspace?tab=owner" onClick={() => setMenu(false)}>
               {t("Pentru proprietari", "For owners")}
             </Link>
-            <Link
-              href={effectiveViewer ? "/workspace" : "/account"}
-              data-tour="account-entry"
-              onClick={() => setMenu(false)}
-            >
-              {effectiveViewer
-                ? t("Spațiul meu", "My workspace")
-                : t("Intră în cont", "Sign in")}
-            </Link>
+            <Link href="/compare" onClick={() => setMenu(false)}>{t("Compară locuințe", "Compare listings")}</Link>
+            <Link href="/saved-searches" onClick={() => setMenu(false)}>{t("Căutări salvate", "Saved searches")}</Link>
+            <Link href="/academy" onClick={() => setMenu(false)}>{t("Academie", "Academy")}</Link>
+            <Link href="/rewards" onClick={() => setMenu(false)}>{t("Recompense", "Rewards")}</Link>
+            <Suspense fallback={null}><AccountEntry onNavigate={() => setMenu(false)} /></Suspense>
           </nav>
         )}
       </header>

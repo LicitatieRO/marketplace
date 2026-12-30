@@ -2,12 +2,6 @@ import type { Provider } from "@supabase/supabase-js";
 
 export type OAuthProviderId = "google" | "apple" | "facebook";
 
-const ENABLED_ENV: Record<OAuthProviderId, string> = {
-  google: "NEXT_PUBLIC_AUTH_GOOGLE_ENABLED",
-  apple: "NEXT_PUBLIC_AUTH_APPLE_ENABLED",
-  facebook: "NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED",
-};
-
 export const OAUTH_PROVIDERS: OAuthProviderId[] = ["google", "apple", "facebook"];
 
 /** Minimal scopes per issue #163; no ads, contacts, or extended Graph permissions. */
@@ -31,7 +25,13 @@ export function oauthProviderLabel(
 
 /** Enabled only when the public env flag is the lowercase literal `true`. */
 export function isAuthProviderEnabled(provider: OAuthProviderId): boolean {
-  return process.env[ENABLED_ENV[provider]] === "true";
+  // Next only inlines static public variable references in client bundles.
+  switch (provider) {
+    case "google": return process.env.NEXT_PUBLIC_AUTH_GOOGLE_ENABLED === "true";
+    case "apple": return process.env.NEXT_PUBLIC_AUTH_APPLE_ENABLED === "true";
+    case "facebook": return process.env.NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED === "true";
+    default: return false;
+  }
 }
 
 export function oauthCallbackRedirect(origin: string, nextPath: string): string {

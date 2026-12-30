@@ -10,6 +10,9 @@ export function buildLoginBidIntentUrl(returnTo: string): string {
 }
 
 export type PostAuthDestination =
+  | "compare"
+  | "academy"
+  | "rewards"
   | "workspace"
   | "listing"
   | "map"
@@ -39,6 +42,9 @@ export function resolveAuthIntent(
 
 export function classifyPostAuthDestination(returnTo: string): PostAuthDestination {
   const pathOnly = pathnameOfReturnTo(returnTo);
+  if (pathOnly === "/compare") return "compare";
+  if (pathOnly === "/academy") return "academy";
+  if (pathOnly === "/rewards") return "rewards";
   if (pathOnly === "/workspace") return "workspace";
   if (LISTING_PATH.test(pathOnly)) return "listing";
   if (pathOnly === "/map") {
@@ -56,6 +62,9 @@ export function classifyPostAuthDestination(returnTo: string): PostAuthDestinati
 }
 
 export const postAuthCtaLabel = {
+  compare: { ro: "Înapoi la comparație", en: "Back to comparison" },
+  academy: { ro: "Înapoi la Academie", en: "Back to Academy" },
+  rewards: { ro: "Înapoi la recompense", en: "Back to rewards" },
   workspace: { ro: "Mergi în spațiul tău", en: "Go to your workspace" },
   listing: { ro: "Înapoi la anunț", en: "Back to listing" },
   map: { ro: "Înapoi la hartă", en: "Back to map" },

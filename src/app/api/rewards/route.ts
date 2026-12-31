@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { rewardsSimulationEnabled } from "@/lib/server/rewards-simulation";
 import { isConfigured } from "@/lib/config";
 import { assertSameOrigin, requestOrigin } from "@/lib/security";
 import { getViewer, requireSignedInUser } from "@/lib/server/auth";
@@ -34,14 +35,7 @@ export async function POST(request: NextRequest) {
     const demo = !isConfigured();
     const origin = requestOrigin(request.url);
     assertSameOrigin(request.headers, origin);
-    const local = ["localhost", "127.0.0.1", "[::1]"].includes(
-      new URL(origin).hostname,
-    );
-    if (
-      process.env.VERCEL_ENV === "production" ||
-      process.env.REWARDS_SIMULATION === "0" ||
-      (!(local && demo) && process.env.REWARDS_SIMULATION !== "1")
-    )
+    if (!rewardsSimulationEnabled(request.headers.get("host"), origin, demo))
       return json({ error: "disabled" }, 503);
     const input = (await readJson(request)) as { action?: string };
     if (

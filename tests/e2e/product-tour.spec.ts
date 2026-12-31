@@ -223,28 +223,27 @@ test.describe("buyer product tour", () => {
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "Desktop map viewport update");
-    let updatedMapUrl = false;
-    await page.route(/\/listings\/[^/?]+\?_rsc=/, async (route) => {
-      if (!updatedMapUrl) {
-        updatedMapUrl = await page.evaluate(() => {
-          const dialog = document.querySelector('[data-testid="tour-dialog"]');
-          if (dialog?.getAttribute("data-tour-step") !== "B8" ||
-            location.pathname !== "/map") return false;
-          const url = new URL(location.href);
-          url.searchParams.set("bbox", "25.90,44.20,26.10,44.45");
-          const mapUrl = location.href;
-          window.history.replaceState(null, "", url);
-          window.history.replaceState(null, "", mapUrl);
-          return true;
-        });
-        // A prefetched listing can avoid fetching during the B8 transition.
-        if (!updatedMapUrl) return route.abort();
-      }
-      await route.continue();
+    // A cached listing may never make a Flight request. Trigger the same pair
+    // of history updates as soon as B8 appears while we are still on the map.
+    await advanceBuyerTourTo(page, "B7");
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        if (location.pathname !== "/map" ||
+            !document.querySelector('[data-testid="tour-dialog"][data-tour-step="B8"]')) return;
+        observer.disconnect();
+        const mapUrl = location.href;
+        const url = new URL(mapUrl);
+        url.searchParams.set("bbox", "25.90,44.20,26.10,44.45");
+        window.history.replaceState(null, "", url);
+        window.history.replaceState(null, "", mapUrl);
+        performance.mark("map-history-changed-at-b8");
+      });
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-tour-step"] });
     });
-
-    await advanceBuyerTourTo(page, "B8");
-    expect(updatedMapUrl).toBe(true);
+    await page.getByTestId("tour-next").click();
+    await expect(page.getByTestId("tour-dialog")).toHaveAttribute("data-tour-step", "B8");
+    await expectStepReady(page);
+    expect(await page.evaluate(() => performance.getEntriesByName("map-history-changed-at-b8").length)).toBe(1);
     await expect(page).toHaveURL(/\/listings\/[^/?]+$/);
     await expect(page.locator('[data-tour="listing-detail-facts"]')).toBeVisible();
   });
@@ -305,12 +304,30 @@ test.describe("buyer product tour", () => {
     await page.getByTestId("tour-back").click();
     await expect(sheet).toHaveAttribute("data-tour-step", "B8");
     await expect(checkFacts).toPass({ timeout: 10_000 });
+    const reject = page.getByTestId("cookie-consent-reject");
+    const rejectByPointer = async () => {
+      await expect(banner).toBeVisible();
+      for (const button of [reject, page.getByTestId("cookie-consent-accept")]) {
+        await expect.poll(() => button.evaluate((element) => {
+          const r = element.getBoundingClientRect();
+          return [0.2, 0.5, 0.8].every(x => [0.2, 0.5, 0.8].every(y =>
+            element.contains(document.elementFromPoint(r.left + x * r.width, r.top + y * r.height))
+          ));
+        })).toBe(true);
+      }
+      if (mobile) await reject.tap();
+      else await reject.click();
+      await expect(banner).toBeHidden();
+      await expect(sheet).toHaveAttribute("data-tour-step", "B8");
+      await expect(facts.locator("iframe")).toHaveCount(0);
+    };
+    await rejectByPointer();
     if (data.tour_url) {
       await expect(sheet).not.toHaveAttribute("aria-modal", "true");
-      const reject = page.getByTestId("cookie-consent-reject");
-      await reject.focus();
-      await page.keyboard.press("Enter");
-      await expect(banner).toBeHidden();
+      if (mobile) await tour.tap();
+      else await tour.click();
+      await rejectByPointer();
+      await expect(tour).toBeFocused();
       const close = page.getByTestId("tour-close");
       await next.focus();
       await page.keyboard.press("Tab");

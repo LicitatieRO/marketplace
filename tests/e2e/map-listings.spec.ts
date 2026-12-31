@@ -14,7 +14,7 @@ const LISTINGS_MAP_MAX_ZOOM = 17;
 const TILE_URL_PATTERN =
   /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/;
 
-async function prepareMapPage(page: Page) {
+async function prepareMapPage(page: Page, consent: "accepted" | "rejected" = "rejected") {
   await page.route("**/*tile.openstreetmap.org/**", async (route) => {
     if (TILE_URL_PATTERN.test(route.request().url())) {
       await route.fulfill({
@@ -29,19 +29,15 @@ async function prepareMapPage(page: Page) {
     }
     await route.abort("blockedbyclient");
   });
-  await page.addInitScript(() => {
-    localStorage.setItem("licitatiero-optional-content", "rejected");
+  await page.addInitScript((choice) => {
+    localStorage.setItem("licitatiero-optional-content", choice);
     localStorage.setItem("licitatiero-language", "ro");
-  });
+  }, consent);
 }
 
 async function openListingsMapWithConsent(page: Page) {
   await page.goto("/map");
   await expect(page.getByTestId("listings-map-page")).toBeVisible();
-  const accept = page.getByTestId("listings-map-accept");
-  if (await accept.isVisible()) {
-    await accept.click();
-  }
   await expect(page.getByTestId("listings-map-interactive")).toBeVisible({
     timeout: 20_000,
   });
@@ -175,17 +171,11 @@ async function zoomOutUntilMinOrMaxClicks(
 }
 
 async function openMobileListingsMapInteractive(page: Page) {
-  await prepareMapPage(page);
-  await page.addInitScript(() => {
-    localStorage.setItem("licitatiero-optional-content", "accepted");
-  });
+  await prepareMapPage(page, "accepted");
   await page.goto("/map");
   await expect(page.getByTestId("listings-map-page")).toBeVisible();
-  const accept = page.getByTestId("listings-map-accept");
-  if (await accept.isVisible()) {
-    await accept.click();
-  }
-  await page.getByRole("button", { name: /Hartă|Map/ }).click();
+  await expect(page.getByTestId("listings-map-layout-hint")).toBeVisible();
+  await page.getByTestId("listings-map-mobile-toggle").click();
   await expect(page.getByTestId("listings-map-interactive")).toBeVisible({
     timeout: 20_000,
   });
@@ -259,10 +249,7 @@ test.describe("listings map render stability (mobile)", () => {
 
 test.describe("listings map render stability", () => {
   test.beforeEach(async ({ page }) => {
-    await prepareMapPage(page);
-    await page.addInitScript(() => {
-      localStorage.setItem("licitatiero-optional-content", "accepted");
-    });
+    await prepareMapPage(page, "accepted");
   });
 
   test("no render loop: one map instance and bounded listings API traffic", async ({
@@ -340,13 +327,10 @@ test.describe("listings map render stability", () => {
 });
 
 test.describe("listings map (logged out)", () => {
-  test.beforeEach(async ({ page }) => {
-    await prepareMapPage(page);
-  });
-
   test("list works without Leaflet; guest bid uses validated next", async ({
     page,
   }) => {
+    await prepareMapPage(page);
     const tileRequests: string[] = [];
     page.on("request", (req) => {
       if (req.url().includes("tile.openstreetmap.org")) {
@@ -373,9 +357,7 @@ test.describe("listings map (logged out)", () => {
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "Mobile URL persistence");
-    await page.addInitScript(() => {
-      localStorage.setItem("licitatiero-optional-content", "accepted");
-    });
+    await prepareMapPage(page, "accepted");
     await page.goto("/map");
     await page.getByTestId("listings-map-mobile-toggle").click();
     await expect
@@ -390,6 +372,7 @@ test.describe("listings map (logged out)", () => {
   test("escape closes map card and clears listing from URL", async ({
     page,
   }) => {
+    await prepareMapPage(page);
     await page.goto("/map");
     const firstCard = page.locator("[data-testid^=map-list-card-]").first();
     await expect(firstCard).toBeVisible({ timeout: 15_000 });
@@ -413,6 +396,10 @@ test.describe("listings map (logged out)", () => {
     );
     expect(response.ok()).toBe(true);
     const json = (await response.json()) as { data: Record<string, unknown>[] };
+    if (process.env.E2E_BACKEND !== "1") {
+      const sealed = "20000000-0000-4000-8000-000000000003";
+      expect(json.data.some((row) => row.id === sealed)).toBe(false);
+    }
     const first = json.data[0];
     expect(first).toBeTruthy();
     expect(first).not.toHaveProperty("owner_id");
@@ -510,12 +497,18 @@ test.describe("listings map (logged in POC)", () => {
     await page.goto(`/map?listing=${listingId}`);
     await page.getByTestId(`map-list-card-${listingId}`).click();
     await expect(page.getByTestId("listings-map-card")).toBeVisible();
+    const amount = page.getByTestId("listings-map-card").locator(".lr-map-card-bid strong");
+    await expect(amount).toBeVisible();
+    const previousAmount = await amount.innerText();
     await page.getByTestId("map-place-bid").click();
     await expect(page.getByTestId("map-bid-confirm-panel")).toBeVisible();
     await page.getByTestId("map-bid-confirm").click();
     await expect(page.getByTestId("map-bid-confirm-panel")).toHaveCount(0, {
       timeout: 20_000,
     });
+
+    await expect(amount).not.toHaveText(previousAmount, { timeout: 15_000 });
+    await expect(amount).toBeVisible();
 
     await page.goto("/");
     await switchPocDemoPersona(page, "owner", { waitForSwitchApi: true });

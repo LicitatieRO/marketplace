@@ -125,7 +125,7 @@ export function ListingsMapPage({
     listingsRef.current = listings;
   }, [listings]);
   const fetchAbortRef = useRef<AbortController | null>(null);
-  const lastFetchedBboxRef = useRef("");
+  const lastFetchedBboxRef = useRef<{ key: string; bounds: MapBbox } | null>(null);
   const panFetchCountRef = useRef(0);
   const panFetchResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const MAP_PAN_FETCH_LIMIT = 3;
@@ -203,8 +203,8 @@ export function ListingsMapPage({
   const fetchListings = useCallback(async (nextBbox: MapBbox) => {
     const normalized = normalizeMapBbox(nextBbox as QueryMapBbox);
     const key = `${normalized.west},${normalized.south},${normalized.east},${normalized.north}`;
-    if (key === lastFetchedBboxRef.current) return;
-    lastFetchedBboxRef.current = key;
+    if (key === lastFetchedBboxRef.current?.key) return;
+    lastFetchedBboxRef.current = { key, bounds: nextBbox };
 
     fetchAbortRef.current?.abort();
     const controller = new AbortController();
@@ -224,6 +224,7 @@ export function ListingsMapPage({
       });
       if (controller.signal.aborted) return;
       if (!response.ok) {
+        lastFetchedBboxRef.current = null;
         setFetchError(
           t(
             "Nu am putut încărca anunțurile pe hartă.",
@@ -236,13 +237,15 @@ export function ListingsMapPage({
         data?: MapListing[];
         serverNowMs?: number;
       };
+      if (controller.signal.aborted) return;
       if (typeof json.serverNowMs === "number") {
         setServerClockOffsetMs(json.serverNowMs - clientAtFetch);
         setClientNowMs(clientAtFetch);
       }
       setListings(json.data ?? []);
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
+    } catch {
+      if (controller.signal.aborted) return;
+      lastFetchedBboxRef.current = null;
       setFetchError(
         t(
           "Nu am putut încărca anunțurile pe hartă.",
@@ -257,6 +260,7 @@ export function ListingsMapPage({
   useEffect(
     () => () => {
       fetchAbortRef.current?.abort();
+      lastFetchedBboxRef.current = null;
     },
     [],
   );
@@ -269,7 +273,13 @@ export function ListingsMapPage({
     if (listing) setSelectedId(listing);
     setClientNowMs(Date.now());
     setRawUrlFilters(parseCatalogueMapFilters(params));
-    void fetchListings(DEFAULT_BBOX);
+    // An effect replay can abort the mount request before the list is populated.
+    // Wait until this mount survives cleanup and avoid duplicating a viewport fetch.
+    let active = true;
+    queueMicrotask(() => {
+      if (active && !lastFetchedBboxRef.current) void fetchListings(DEFAULT_BBOX);
+    });
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -430,7 +440,12 @@ export function ListingsMapPage({
       bidTerms.bidRecordedSimulation,
     );
     setConfirmAmount(null);
-    if (ok) void fetchListings(bbox);
+    // The viewport may have moved while awaiting the confirmation.
+    const current = lastFetchedBboxRef.current;
+    if (ok && current) {
+      lastFetchedBboxRef.current = null;
+      void fetchListings(current.bounds);
+    }
   };
 
   const selectedTimeLeft = selected

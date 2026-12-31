@@ -26,9 +26,14 @@ test("catalogue searches and filters real sale and rental listings", async ({
     .fill("");
   await page.getByRole("tab", { name: "Închiriază" }).click();
   await page.getByLabel("Buget maxim", { exact: true }).selectOption("700");
-  await expect(page.locator(".property-card")).toHaveCount(1);
-  await expect(page.locator(".property-card")).toContainText("Tineretului");
-  await expect(page.locator(".property-card")).toContainText("/ lună");
+  const rentals = page.locator(".property-card");
+  await expect(rentals).toHaveCount(2);
+  for (const neighborhood of ["Unirii", "Drumul Taberei"]) {
+    const match = rentals.filter({ hasText: neighborhood });
+    await expect(match).toHaveCount(1);
+    await expect(match).toContainText("/ lună");
+  }
+  await expect(rentals.filter({ hasText: "Tineretului" })).toHaveCount(0);
   await page.getByRole("button", { name: /^Filtre/ }).click();
   await page.getByLabel("Cartier", { exact: true }).selectOption("Cotroceni");
   await expect(
@@ -42,8 +47,11 @@ test("catalogue searches and filters real sale and rental listings", async ({
 test("detail separates confidential offers and invitation access", async ({
   page,
 }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("licitatiero-optional-content", "rejected");
+  });
   await page.goto("/listings/20000000-0000-4000-8000-000000000003");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Viața");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Unirii");
   await expect(
     page.getByText("Doar cu invitație", { exact: true }),
   ).toBeVisible();
@@ -57,7 +65,7 @@ test("detail separates confidential offers and invitation access", async ({
   await page.getByRole("button", { name: "Deschide galeria foto" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("ArrowRight");
-  await expect(page.locator(".gallery-controls")).toContainText("2 / 3");
+  await expect(page.locator(".gallery-controls")).toContainText("2 / 2");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

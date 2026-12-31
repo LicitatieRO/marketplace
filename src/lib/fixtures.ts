@@ -144,6 +144,17 @@ const homes = [
   },
 ];
 
+function demoAuction(index: number, transaction: "sale" | "rent") {
+  const auction = transaction === "sale" && (index === 0 || index === 2);
+  return {
+    auction_id: auction ? `40000000-0000-4000-8000-00000000000${index + 1}` : null,
+    auction_mode: !auction ? null : index === 0 ? "ascending" : "sealed",
+    auction_access: !auction ? null : index === 0 ? "public" : "invite",
+    starts_at: auction ? new Date(Date.now() - 3600_000).toISOString() : null,
+    ends_at: auction ? new Date(Date.now() + 3 * 86_400_000).toISOString() : null,
+  } as const;
+}
+
 export const demoListings: Listing[] = homes.flatMap((home, index) =>
   (["sale", "rent"] as const).map((transaction) => ({
     id: `${transaction === "sale" ? "2" : "3"}0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
@@ -168,18 +179,9 @@ export const demoListings: Listing[] = homes.flatMap((home, index) =>
     image_urls: home.photos.map((p) => unsplash(p)),
     tenancy_status: "vacant" as const,
     status: "active",
-    auction_id:
-      index === 0 && transaction === "sale"
-        ? "40000000-0000-4000-8000-000000000001"
-        : null,
-    auction_mode:
-      index === 0 && transaction === "sale" ? ("ascending" as const) : null,
-    auction_access:
-      index === 0 && transaction === "sale" ? ("public" as const) : null,
-    starts_at: index === 0 ? new Date(Date.now() - 3600_000).toISOString() : null,
-    ends_at: index === 0 ? new Date(Date.now() + 3 * 86_400_000).toISOString() : null,
+    ...demoAuction(index, transaction),
     current_bid_minor: null,
-    bid_count: index === 0 && transaction === "sale" ? 0 : 0,
+    bid_count: 0,
     min_increment_minor: index === 0 && transaction === "sale" ? 100000 : null,
     starting_price_minor:
       index === 0 && transaction === "sale" ? 19900000 : null,

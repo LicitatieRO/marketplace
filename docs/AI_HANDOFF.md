@@ -6,7 +6,7 @@ Handoff date: 14 November 2026, Europe/Bucharest (EET, UTC+2). Updated for the p
 
 ## Mobile and simulation pilot
 
-See [mobile, Academy and Rewards](runbooks/rewards-pilot.md) for the simulation gates, staff controls, rollback and acceptance checks. On the dedicated staging project verify the protected primary URL, project and database bindings before deploying the rewards pilot. Exercise pointer refusal of optional content at step B8 as well as keyboard refusal. See the runbook for isolated lifecycle verification. Baseline 18b50808 reproduced the same local development failures in deadline, map and rental fixture checks as the candidate. Keep physical-device and authenticated staging acceptance open pending evidence. No live rewards, fulfilment, new provider activation or production deployment.
+See [mobile, Academy and Rewards](runbooks/rewards-pilot.md) for the simulation gates, staff controls, rollback and acceptance checks. On the dedicated staging project verify the protected primary URL, project and database bindings before deploying the rewards pilot. Exercise pointer refusal of optional content at step B8 as well as keyboard refusal. See the runbook for isolated lifecycle verification. The clock, map and rental regression cases run against an unconfigured development server. Test them with the auction-clock, map-listings, map-nav-catalogue and marketplace Playwright suites. Use the configured disposable backend for the simulated bid refresh assertion. The provider return tests exercise a mocked exchange. Track live provider callbacks, physical devices and staff MFA on the protected staging project separately. No live rewards, fulfilment, new provider activation or production deployment.
 
 ## Read in this order
 

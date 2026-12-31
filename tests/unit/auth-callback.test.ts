@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { oauthCallbackRedirect, startOAuthSignIn } from "@/lib/auth-oauth";
 
 vi.mock("server-only", () => ({}));
 
@@ -20,6 +21,54 @@ afterEach(() => {
   exchangeCodeForSession.mockReset();
   verifyOtp.mockReset();
   getSupabase.mockReset();
+});
+
+describe("Google and Apple return paths with a simulated Supabase exchange", () => {
+  const origin = "https://staging.example.test";
+  const listing = "20000000-0000-4000-8000-000000000001";
+  const second = "20000000-0000-4000-8000-000000000002";
+
+  for (const provider of ["google", "apple"] as const) {
+    it.each([
+      "/rewards",
+      "/academy?listing=" + listing,
+      "/compare?ids=" + listing + "&ids=" + second,
+    ])(`${provider} returns to %s after the code exchange`, async (next) => {
+      process.env.APP_URL = origin;
+      process.env[`NEXT_PUBLIC_AUTH_${provider.toUpperCase()}_ENABLED`] = "true";
+      const signInWithOAuth = vi.fn(async () => ({ error: null }));
+      const redirectTo = oauthCallbackRedirect(origin, next);
+      const result = await startOAuthSignIn({ auth: { signInWithOAuth } }, provider, redirectTo);
+      expect(result.started).toBe(true);
+      expect(signInWithOAuth).toHaveBeenCalledWith({
+        provider,
+        options: {
+          redirectTo: origin + "/auth/callback?next=" + encodeURIComponent(next),
+          scopes: provider === "google" ? "openid email profile" : "name email",
+        },
+      });
+      const url = new URL(redirectTo);
+      url.searchParams.set("code", "test-exchange");
+      exchangeCodeForSession.mockResolvedValue({ error: null });
+      const { GET } = await import("@/app/auth/callback/route");
+      const response = await GET(new Request(url));
+      expect(exchangeCodeForSession).toHaveBeenCalledExactlyOnceWith("test-exchange");
+      expect(response.headers.get("location")).toBe(origin + next);
+    });
+  }
+
+  it("keeps denied and failed returns out of the signed-in journey", async () => {
+    process.env.APP_URL = origin;
+    const { GET } = await import("@/app/auth/callback/route");
+    const callback = oauthCallbackRedirect(origin, "/rewards");
+    const denied = await GET(new Request(callback + "&error=access_denied"));
+    expect(exchangeCodeForSession).not.toHaveBeenCalled();
+    exchangeCodeForSession.mockResolvedValue({ error: { message: "Invalid code" } });
+    const failed = await GET(new Request(callback + "&code=expired"));
+    for (const response of [denied, failed]) {
+      expect(response.headers.get("location")).toBe(origin + "/account?error=verification");
+    }
+  });
 });
 
 describe("GET /auth/callback", () => {

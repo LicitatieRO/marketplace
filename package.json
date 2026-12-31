@@ -33,7 +33,7 @@
     "leaflet": "^1.9.4",
     "leaflet.markercluster": "^2.0.0",
     "lucide-react": "^1.94.0",
-    "next": "16.4.6",
+    "next": "16.5.3",
     "pmtiles": "^4.5.0",
     "protomaps-leaflet": "^5.1.0",
     "qrcode.react": "4.2.0",

@@ -25,6 +25,8 @@ function demoMapListings(bounds: {
 }): MapListing[] {
   return demoListings
     .filter((item) => {
+      // The unconfigured public demo has no invited map viewer.
+      if (item.auction_access === "invite") return false;
       const point = demoMapPoint(item);
       if (!point) return false;
       return (

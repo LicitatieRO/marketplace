@@ -4811,11 +4811,6 @@ input::-webkit-inner-spin-button {
   border-radius: var(--radius);
   background: var(--soft);
 }
-@media (max-width: 400px) {
-  .theme-button {
-    display: none;
-  }
-}
 @media (max-width: 760px) {
   .demo-banner-poc.is-collapsed {
     padding: 5px 12px;

@@ -16,14 +16,16 @@ for (const language of ['ro', 'en'] as const) {
     expect(source.ok()).toBe(true);
     const original = (await source.json()).data;
     expect(Boolean(original?.auction_id)).toBe(true);
-    let reads = 0;
+    // React may restart the initial fetch. Only advance the server fixture
+    // after observing the initial deadline in the rendered clock.
+    let extended = false;
     await page.route(`**/api/listings/${id}`, async (route) => {
-      const extended = reads++ > 0;
       await route.fulfill({ json: { data: { ...original, server_now: iso(extended ? 15_000 : 0), starts_at: iso(-60_000), ends_at: iso(extended ? 180_000 : 120_000), soft_close_seconds: 120, initial_ends_at: iso(120_000), max_ends_at: iso(1_920_000) } } });
     });
     // A wildly wrong client Date must not turn the server's live auction into a closed one.
-    await page.clock.install({ time: new Date('2099-01-01T00:00:00Z') });
+    await page.clock.install();
     await page.goto(`/listings/${id}`);
+    await page.clock.setSystemTime(new Date('2099-01-01T00:00:00Z'));
     const clock = page.getByTestId('auction-countdown');
     await expect(clock).toHaveAttribute('data-phase', 'live');
     await expect(clock).toHaveAttribute('data-ends-at', iso(120_000));
@@ -31,6 +33,7 @@ for (const language of ['ro', 'en'] as const) {
     const rule = page.getByTestId('auction-close-rule');
     await expect(rule).toContainText(language === 'en' ? 'final 120s' : 'ultimele 120 s');
     await expect(rule).toContainText(language === 'en' ? 'up to' : 'cel mult până la');
+    extended = true;
     await page.clock.fastForward(15_100);
     await expect(clock).toHaveAttribute('data-ends-at', iso(180_000));
     await expect(clock).toHaveAttribute('data-phase', 'live');

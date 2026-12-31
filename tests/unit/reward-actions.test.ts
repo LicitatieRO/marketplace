@@ -263,6 +263,18 @@ describe("simulated reward claims", () => {
     expect((await send(staff)).state.deliveries).toHaveLength(0);
   });
 
+  it("shows a visit even when the daily pool was exhausted before check-in", async () => {
+    const send = simulation();
+    await send(staff, { action:"config", rule: { day:"2026-03-08", dailyMax:10, xpRate:1, intermediateBonus:50, graduateBonus:100 } });
+    const learner = { ...guest, now:"2026-03-08T10:00:00.000Z" };
+    await send(learner, {action:"earn", kind:"prepare", key:"checklist", proof:[true,true,true]});
+    const { state } = await send(learner, checkin);
+    expect(state.used.checkin).toBe(0);
+    expect(state.completed).toContain("daily");
+    expect(state.streak).toBe(1);
+    expect((await send({ ...learner, now:"2026-03-08T22:00:00.000Z" })).state.completed).not.toContain("daily");
+  });
+
   it("preserves completion when the activity list rolls over", async () => {
     const send = simulation();
     await send(alice, {action:"earn", kind:"prepare", key:"checklist", proof:[true,true,true]});

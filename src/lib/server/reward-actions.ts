@@ -574,7 +574,8 @@ export async function rewardAction(
       .filter(
         (e) =>
           ["discovery", "listing", "prepare"].includes(e.kind) ||
-          (e.kind === "game" && rewardDay(e.at) === rewardDay(now)),
+          (["game", "checkin"].includes(e.kind) &&
+            rewardDay(e.at) === rewardDay(now)),
       )
       .map((e) => e.key),
     receipts: w.receipts,

@@ -491,10 +491,10 @@ function Missions({ s, run }: Props) {
         </p>
         {allowance("checkin")}
         <button
-          disabled={!!s.used.checkin || !s.config.awards}
+          disabled={has("daily") || !s.config.awards}
           onClick={() => void earn("checkin", "daily")}
         >
-          {s.used.checkin
+          {has("daily")
             ? t("Înregistrat", "Checked in")
             : t("Înregistrează vizita", "Check in")}
         </button>

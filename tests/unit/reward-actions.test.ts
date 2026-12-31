@@ -144,11 +144,13 @@ describe("guest continuity", () => {
     await expect(send(receiver, { action: "restore", token: previous.code })).rejects.toThrow("expired");
     const restore = { action: "restore", token: next.code };
     const result = await send(receiver, restore);
-    expect(result.cookie).toBeTruthy();
+    expect(result.cookie).toBe(receiver.guest);
+    // Dropped restore response: the existing receiving cookie remains valid.
+    expect((await send(receiver)).state.balance).toBe(10);
     expect(result.cookie).not.toBe(guest.guest);
     expect((await send({ ...guest, guest: result.cookie! })).state.balance).toBe(10);
     expect((await send(guest)).state.balance).toBe(0);
-    await expect(send(receiver, restore)).rejects.toThrow("expired");
+    await expect(send({...receiver, guest:staff.guest}, restore)).rejects.toThrow("expired");
   });
 
   it("preserves a separately saved recovery code after a transfer and drops inactive guest history", async () => {
@@ -222,6 +224,18 @@ describe("simulated reward claims", () => {
     expect((await send(alice, claim)).state.receipts).toEqual(delivered.state.receipts);
   });
 
+  it("blocks unfunded commitments even with stock left, retaining existing obligations", async () => {
+    const send = simulation();
+    await send(staff, { ...config, stock: 3, budget: 5 });
+    await send(alice, checkin);
+    await send(bob, checkin);
+    const result = await send(alice, claim);
+    expect(result.state.config.catalog.frame).toMatchObject({ stock: 2, committed: 5 });
+    await expect(send(bob, { ...claim, id: bob.user })).rejects.toThrow("unavailable");
+    await expect(send(staff, { ...config, budget: 4 })).rejects.toThrow("unavailable");
+    expect((await send(bob)).state.balance).toBe(10);
+  });
+
   it("releases a failed delivery exactly once and restores stock", async () => {
     const send = simulation();
     await send(staff, { ...config, item: "voucher" });
@@ -233,8 +247,23 @@ describe("simulated reward claims", () => {
     await send(staff, resolve);
     await expect(send(staff, resolve)).rejects.toThrow("stale");
     const retry = (await send(alice, request)).state;
-    expect(retry).toMatchObject({ balance: 10, config: { catalog: { voucher: { stock: 1 } } } });
+    expect(retry).toMatchObject({ balance: 10, config: { catalog: { voucher: { stock: 1, committed: 0 } } } });
     expect(retry.receipts).toHaveLength(1);
     expect(retry.receipts[0].status).toBe("refunded");
   });
+});
+
+it("requires fresh confirmation on shared tablets and preserves a wishlist-only guest", async () => {
+  const send = simulation();
+  await send(guest, { action: "wish", item: "frame" });
+  const a = (await send(alice)).state;
+  const switched = { ...bob, guest: guest.guest };
+  const b = (await send(switched)).state;
+  expect(a.userId).toBe(alice.user);
+  expect(b.userId).toBe(bob.user);
+  expect(a.merge?.token).not.toBe(b.merge?.token);
+  await expect(send(switched, { action: "merge", actor: a.actor, token: a.merge!.token })).rejects.toThrow("stale");
+  await expect(send(switched, { action: "merge", token: a.merge!.token })).rejects.toThrow("stale");
+  expect((await send(switched, { action: "merge", token: b.merge!.token })).state.wishlist).toEqual(["frame"]);
+  expect((await send(alice)).state.wishlist).toEqual([]);
 });

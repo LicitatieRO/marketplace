@@ -2,6 +2,12 @@ import { LegalDocument } from "@/components/disclosures/legal-document";
 export const metadata = { title: "Cookie-uri POC" };
 const blocks = [
   {
+    headingRo: "Progres în pilot",
+    headingEn: "Practice progress",
+    bodyRo: "Când folosești funcțiile de recompense din pilot, cookie-ul lr-practice identifică progresul de vizitator pe acest dispozitiv până la 90 de zile. Pentru a muta progresul, păstrează un cod de recuperare privat înainte de a șterge datele browserului. Alegerea pentru hartă și tururi rămâne separată.",
+    bodyEn: "When you use pilot reward features, the lr-practice cookie identifies guest progress on this device for up to 90 days. Save a private recovery code before clearing browser data to move your progress. Map and tour consent stays separate.",
+  },
+  {
     headingRo: "Strict necesare",
     headingEn: "Strictly necessary",
     bodyRo:

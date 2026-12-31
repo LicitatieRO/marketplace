@@ -94,6 +94,7 @@ const command = z
     owner: z.string().max(64).optional(),
     approve: z.boolean().optional(),
     enabled: z.boolean().optional(),
+    budget: z.number().int().min(0).max(1000000000).optional(),
     stock: z.number().int().min(0).max(10000).optional(),
     rule: rules.optional(),
   })
@@ -158,7 +159,7 @@ export async function rewardAction(
   const { now, user, verified, admin } = actor;
   const config = await tx.get<Config>("config", defaultConfig());
   const guest = guestKey(actor.guest);
-  let principal = user ? "u:" + user : guest;
+  const principal = user ? "u:" + user : guest;
   const ownerHash = digest(principal);
   if (action !== "sync") check(cmd.actor === ownerHash, "stale");
   let w = await tx.get<Wallet>(principal, empty());
@@ -183,7 +184,8 @@ export async function rewardAction(
   let other = user ? await tx.get<Wallet | null>(guest, null) : null;
   if (other?.expires && other.expires <= now) other = null;
   const preview = () => {
-    if (!user || !other?.events.length) return null;
+    if (!user || !other || !(other.events.length || other.wishlist.length))
+      return null;
     const p = previewMerge(
       w.events,
       other.events,
@@ -196,6 +198,9 @@ export async function rewardAction(
         principal,
         guest,
         other.events,
+        other.wishlist,
+        w.wishlist,
+        w.receipts,
         w.events,
         p.before.coins,
         p.after.coins,
@@ -246,9 +251,11 @@ export async function rewardAction(
         (!source.expires || source.expires > now),
       "expired",
     );
+    // A response lost after commit must still leave the wallet reachable.
+    for (const old of [w.transfer, w.recovery])
+      if (old) await tx.put(old, null);
     w = source;
-    cookie = secret();
-    principal = guestKey(cookie);
+    cookie = actor.guest;
     await tx.put(link.owner, null);
     await tx.put(id, null);
     delete w[link.mode];
@@ -366,7 +373,10 @@ export async function rewardAction(
     if (!prior) {
       check(config.claims && offer.enabled, "paused");
       check(
-        offer.price === cmd.price && offer.stock > 0 && net() >= offer.price,
+        offer.price === cmd.price &&
+          offer.stock > 0 &&
+          offer.committed + offer.price <= offer.budget &&
+          net() >= offer.price,
         "unavailable",
       );
       check(
@@ -389,6 +399,7 @@ export async function rewardAction(
         await tx.put("queue", queue);
       }
       offer.stock--;
+      offer.committed += offer.price;
       await tx.put("config", config);
       await save();
     }
@@ -410,7 +421,11 @@ export async function rewardAction(
         check(
           cmd.stock !== undefined && cmd.price && cmd.enabled !== undefined,
         );
+        const { committed, budget } = config.catalog[item];
+        check((cmd.budget ?? budget) >= committed, "unavailable");
         config.catalog[item] = {
+          committed,
+          budget: cmd.budget ?? budget,
           stock: cmd.stock,
           price: cmd.price,
           enabled: cmd.enabled,
@@ -457,7 +472,10 @@ export async function rewardAction(
         );
         check(receipt, "stale");
         receipt.status = cmd.approve ? "delivered" : "refunded";
-        if (!cmd.approve) config.catalog[receipt.item].stock++;
+        if (!cmd.approve) {
+          config.catalog[receipt.item].stock++;
+          config.catalog[receipt.item].committed -= receipt.cost;
+        }
         queue.deliveries = queue.deliveries.filter(
           (x) => x.owner !== owner || x.receipt.id !== cmd.id,
         );
@@ -468,7 +486,18 @@ export async function rewardAction(
     config.audit.unshift({
       at: now,
       actor: ownerHash,
-      change: JSON.stringify({ action, item, key, kind, ...cmd }),
+      change: JSON.stringify({
+        action,
+        item,
+        key: action === "config" ? key : undefined,
+        kind,
+        rule: cmd.rule,
+        enabled: cmd.enabled,
+        stock: cmd.stock,
+        budget: cmd.budget,
+        price: cmd.price,
+        approve: cmd.approve,
+      }),
     });
     await tx.put("config", config);
   }
@@ -476,6 +505,7 @@ export async function rewardAction(
   const state: RewardState = {
     ...totals(w.events),
     actor: digest(principal),
+    userId: user ?? null,
     signed: !!user,
     verified,
     demo: actor.demo,

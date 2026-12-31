@@ -28,6 +28,15 @@ language plpgsql security definer set search_path='' as $$
 declare c jsonb; current_version bigint; owner_id uuid;
 begin
  if jsonb_array_length(changes) not between 1 and 32 then raise exception 'Unexpected transaction size'; end if;
+ -- Lock profiles before the shared cleanup barrier. A delete may already
+ -- own its profile row when it reaches reward_forget().
+ for c in select v from jsonb_array_elements(changes) v
+          where v?'value' and left(v->>'key',2)='u:' order by v->>'key' loop
+  owner_id:=substring(c->>'key' from 3)::uuid;
+  perform 1 from app.profiles where id=owner_id for key share;
+  if not found then raise exception 'Unknown account'; end if;
+ end loop;
+ perform pg_advisory_xact_lock_shared(48026001::bigint);
  for c in select v from jsonb_array_elements(changes) v order by v->>'key' loop
   perform pg_advisory_xact_lock(48026,hashtext(c->>'key'));
   select version into current_version from app.reward_records where key=c->>'key';
@@ -36,8 +45,6 @@ begin
  for c in select v from jsonb_array_elements(changes) v where v?'value' loop
   if left(c->>'key',2)='u:' then
    owner_id:=substring(c->>'key' from 3)::uuid;
-   perform 1 from app.profiles where id=owner_id for key share;
-   if not found then raise exception 'Unknown account'; end if;
    if c->'value'->'receipts' @> '[{"item":"slot","status":"delivered"}]' and
       not exists(select 1 from app.reward_records where key=c->>'key' and value->'receipts' @> '[{"item":"slot","status":"delivered"}]') then
     perform pg_advisory_xact_lock(731041);
@@ -74,9 +81,52 @@ begin
 end $$;
 
 create function app.reward_forget() returns trigger language plpgsql security definer set search_path='' as $$
+declare
+ principal text:='u:'||old.id::text;
+ wallet jsonb;
+ settings jsonb;
+ held record;
+ stock_path text[];
 begin
- delete from app.reward_records where key='u:'||old.id::text or
- (key like 'invite:%' and value->>'owner'='u:'||old.id::text);
+ -- Serialize with the entire CAS check/write interval. Bump versions so
+ -- transactions that read the old queue, inventory or wallet must retry.
+ perform pg_advisory_xact_lock(48026001::bigint);
+ delete from app.reward_records where key=principal returning value into wallet;
+ delete from app.reward_records where key like 'invite:%' and value->>'owner'=principal;
+
+ -- Only unsettled receipts still hold inventory. Queue copies may be stale.
+ select value into settings from app.reward_records where key='config';
+ for held in
+  select receipt->>'item' as item, count(*) as qty, sum((receipt->>'cost')::bigint) as cost
+  from jsonb_array_elements(wallet->'receipts') receipt
+  where receipt->>'status'='held' group by receipt->>'item'
+ loop
+  stock_path:=array['catalog',held.item,'stock'];
+  if settings #>> stock_path is not null then
+   settings:=jsonb_set(settings,stock_path,to_jsonb((settings #>> stock_path)::bigint+held.qty));
+  end if;
+  stock_path:=array['catalog',held.item,'committed'];
+  if settings #>> stock_path is not null and held.cost is not null then
+   settings:=jsonb_set(settings,stock_path,to_jsonb(greatest(0,(settings #>> stock_path)::bigint-held.cost)));
+  end if;
+ end loop;
+ update app.reward_records set value=settings,version=version+1,touched_at=now()
+ where key='config' and value is distinct from settings;
+
+ update app.reward_records set value=value || jsonb_build_object(
+  'reviews',coalesce((select jsonb_agg(entry order by pos)
+    from jsonb_array_elements(value->'reviews') with ordinality t(entry,pos)
+    where entry->>'owner' is distinct from principal),'[]'::jsonb),
+  'deliveries',coalesce((select jsonb_agg(entry order by pos)
+    from jsonb_array_elements(value->'deliveries') with ordinality t(entry,pos)
+    where entry->>'owner' is distinct from principal),'[]'::jsonb)
+ ),version=version+1,touched_at=now()
+ where key='queue' and exists(
+  select 1 from jsonb_array_elements(coalesce(value->'reviews','[]'::jsonb)
+    || coalesce(value->'deliveries','[]'::jsonb)) entry where entry->>'owner'=principal
+ );
+ update app.reward_records set value=value-'invitedBy',version=version+1,touched_at=now()
+ where left(key,2)='u:' and value->>'invitedBy'=principal;
  return old;
 end $$;
 create trigger reward_forget after delete on app.profiles for each row execute function app.reward_forget();

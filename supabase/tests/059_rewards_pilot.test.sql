@@ -80,13 +80,47 @@ SELECT is(public.reward_owned_property(auth.uid(), gen_random_uuid()), false, 'U
 UPDATE app.listings SET status='closed' WHERE property_id=(SELECT id FROM property_fixture);
 SELECT is(public.reward_owned_property(auth.uid(), id),false,'Closed listing does not qualify') FROM property_fixture;
 
+-- Isolate the shared queue and inventory inside this rollback-only fixture.
+DELETE FROM app.reward_records WHERE key IN ('queue','config');
 SELECT ok(public.commit_reward_records('[
- {"key":"u:59595959-0000-4000-8000-000000000003","version":0,"value":{"events":[]}},
- {"key":"invite:test-59","version":0,"value":{"owner":"u:59595959-0000-4000-8000-000000000003"}}
-]'), 'Create an invitation and associated account');
+ {"key":"u:59595959-0000-4000-8000-000000000003","version":0,"value":{"receipts":[
+   {"item":"gift","status":"held","cost":20},{"item":"promo","status":"held"},
+   {"item":"frame","status":"delivered"},{"item":"voucher","status":"refunded"}
+ ]}},
+ {"key":"invite:test-59","version":0,"value":{"owner":"u:59595959-0000-4000-8000-000000000003"}},
+ {"key":"u:59595959-0000-4000-8000-000000000004","version":0,"value":{
+   "invitedBy":"u:59595959-0000-4000-8000-000000000003","issued":true,"events":[]}},
+ {"key":"config","version":0,"value":{"catalog":{
+   "gift":{"stock":2,"committed":50},"promo":{"stock":0},"frame":{"stock":3},"voucher":{"stock":4}
+ },"claims":true}},
+ {"key":"queue","version":0,"value":{
+   "reviews":[{"owner":"u:59595959-0000-4000-8000-000000000003"},
+              {"owner":"u:59595959-0000-4000-8000-000000000004"}],
+   "deliveries":[{"owner":"u:59595959-0000-4000-8000-000000000003","receipt":{"item":"gift"}},
+                 {"owner":"u:59595959-0000-4000-8000-000000000004","receipt":{"item":"voucher"}},
+                 {"owner":"u:59595959-0000-4000-8000-000000000003","receipt":{"item":"promo"}}]
+ }}
+]'), 'Create a sponsor with pending claims, an invitee, inventory and shared queues');
 DELETE FROM auth.users WHERE id='59595959-0000-4000-8000-000000000003';
 SELECT is(public.reward_record('u:59595959-0000-4000-8000-000000000003'), NULL::jsonb, 'Deletion removes wallet');
 SELECT is(public.reward_record('invite:test-59'), NULL::jsonb, 'Deletion removes invitation');
+SELECT is(public.reward_record('config'), '{"version":2,"value":{"catalog":{
+ "gift":{"stock":3,"committed":30},"promo":{"stock":1},"frame":{"stock":3},"voucher":{"stock":4}
+},"claims":true}}'::jsonb, 'Only held inventory returns, with one version increment');
+SELECT is(public.reward_record('queue'), '{"version":2,"value":{
+ "reviews":[{"owner":"u:59595959-0000-4000-8000-000000000004"}],
+ "deliveries":[{"owner":"u:59595959-0000-4000-8000-000000000004","receipt":{"item":"voucher"}}]
+}}'::jsonb, 'Queue cleanup drops all and only the deleted owner entries');
+SELECT is(public.reward_record('u:59595959-0000-4000-8000-000000000004'),
+ '{"version":2,"value":{"issued":true,"events":[]}}'::jsonb,
+ 'Invitee keeps progress and prior award marker without retaining a deleted sponsor');
+SELECT is(public.commit_reward_records('[{"key":"queue","version":1,"value":{}}]'),false,
+          'Stale queue write cannot restore deleted items');
+SELECT is(public.commit_reward_records('[{"key":"config","version":1,"value":{}}]'),false,
+          'Stale config write cannot overwrite replenished stock');
+SELECT is(public.commit_reward_records('[
+ {"key":"u:59595959-0000-4000-8000-000000000004","version":1,"value":{"invitedBy":"deleted"}}
+]'),false,'Stale invitee cannot restore the old sponsor');
 
 SELECT throws_ok($$SELECT public.commit_reward_records('[
  {"key":"u:59595959-0000-4000-8000-000000000001","version":0,"value":{"receipts":[{"item":"slot","status":"delivered"}]}}

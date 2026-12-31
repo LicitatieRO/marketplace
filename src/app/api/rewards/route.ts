@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
     );
     if (!(await tx.commit())) return json({ error: "stale" }, 409);
     const response = json({ state, code });
-    if (cookie || raw !== guest)
+    if (cookie || raw !== guest || (!auth && input.action !== "sync"))
       response.cookies.set(cookieName, cookie ?? guest, {
         path: "/",
         httpOnly: true,

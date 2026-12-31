@@ -5,7 +5,7 @@ import { readDualGuestView } from "./account-switcher";
 import type { Command, RewardState } from "@/lib/reward-catalog";
 
 type Reply = { state: RewardState; code?: string };
-let starting: Promise<Reply> | undefined;
+const starts = new Map<string, Promise<Reply>>();
 async function send(input: Command): Promise<Reply> {
   const res = await fetch("/api/rewards", {
     method: "POST",
@@ -18,10 +18,14 @@ async function send(input: Command): Promise<Reply> {
   return body;
 }
 // Share the first response so StrictMode mounts cannot mint competing cookies.
-function sync() {
-  return (starting ??= send({ action: "sync" }).finally(() => {
-    starting = undefined;
-  }));
+function sync(identity: string) {
+  const request =
+    starts.get(identity) ??
+    send({ action: "sync" }).finally(() => {
+      starts.delete(identity);
+    });
+  starts.set(identity, request);
+  return request;
 }
 export function useRewards() {
   const { viewer, configured } = usePlatform();
@@ -45,9 +49,9 @@ export function useRewards() {
       try {
         if (configured && readDualGuestView()) throw Error("overlay");
         const result =
-          input.action === "sync" ? await sync() : await send(input);
+          input.action === "sync" ? await sync(identity) : await send(input);
         if (seq.current !== ticket) return null;
-        if (configured && result.state.signed !== Boolean(identity))
+        if (configured && (result.state.userId ?? "") !== identity)
           throw Error("stale");
         setSnapshot({ identity, state: result.state });
         return result;
@@ -83,8 +87,11 @@ export function useRewards() {
     const timer = setInterval(() => {
       if (!busy.current) refresh();
     }, 120000);
-    return () => {
+    const invalidate = () => {
       seq.current++;
+    };
+    return () => {
+      invalidate();
       clearInterval(timer);
       window.removeEventListener("pageshow", refresh);
       document.removeEventListener("visibilitychange", visibility);

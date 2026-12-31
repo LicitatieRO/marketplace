@@ -11,7 +11,13 @@ export const offers = {
 } as const;
 export type Item = keyof typeof offers;
 export const items = Object.keys(offers) as Item[];
-export type Offer = { price: number; stock: number; enabled: boolean };
+export type Offer = {
+  price: number;
+  stock: number;
+  budget: number;
+  committed: number;
+  enabled: boolean;
+};
 export type Receipt = {
   id: string;
   item: Item;
@@ -38,6 +44,8 @@ export function defaultConfig(): Config {
         {
           price: offers[item][2],
           stock: 100,
+          budget: offers[item][2] * 100,
+          committed: 0,
           enabled: ["slot", "frame", "stamp", "pack"].includes(item),
         },
       ]),
@@ -46,6 +54,7 @@ export function defaultConfig(): Config {
 }
 export type RewardState = ReturnType<typeof calculate> & {
   actor: string;
+  userId: string | null;
   signed: boolean;
   verified: boolean;
   demo: boolean;

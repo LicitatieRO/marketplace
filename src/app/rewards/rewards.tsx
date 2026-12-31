@@ -39,7 +39,7 @@ const icons = {
   stamp: Medal,
   pack: GraduationCap,
 };
-const levels: readonly [string,string][] = [
+const levels: readonly [string, string][] = [
   ["Începător", "Beginner"],
   ["Intermediar", "Intermediate"],
   ["Absolvent", "Graduate"],
@@ -86,7 +86,15 @@ export default function Rewards() {
   const { state: s, act, error, loading } = useRewards();
   const [tab, setTab] = useState(0);
   useEffect(() => {
-    if (location.hash.startsWith("#transfer=")) setTab(3);
+    const showTransfer = () => {
+      if (location.hash.startsWith("#transfer=")) setTab(3);
+    };
+    window.addEventListener("hashchange", showTransfer);
+    const timer = window.setTimeout(showTransfer, 0);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("hashchange", showTransfer);
+    };
   }, []);
   const [notice, setNotice] = useState("");
   const [dismissed, setDismissed] = useState("");
@@ -191,9 +199,15 @@ export default function Rewards() {
               "Verifică activitatea înainte să reîncerci.",
               "Check your activity before retrying.",
             )}{" "}
-          <button onClick={() => void run({ action: "sync" })}>
-            {t("Actualizează", "Refresh")}
-          </button>
+          {error === "disabled" ? (
+            <Link href="/academy">
+              {t("Continuă practica liberă", "Continue free practice")}
+            </Link>
+          ) : (
+            <button onClick={() => void run({ action: "sync" })}>
+              {t("Actualizează", "Refresh")}
+            </button>
+          )}
         </div>
       )}
       {!s && !error && <p role="status">{t("Se încarcă…", "Loading…")}</p>}
@@ -211,7 +225,8 @@ export default function Rewards() {
                 {s.streak} {t("zile consecutive", "day streak")}
               </div>
               <p className={owned("frame") ? styles.frame : undefined}>
-                {s.label || t("Vizitator", "Guest")} · {levels[s.stage][language==="ro"?0:1]}{" "}
+                {s.label || t("Vizitator", "Guest")} ·{" "}
+                {levels[s.stage][language === "ro" ? 0 : 1]}{" "}
                 {s.stage >= 1 && " 🥈"} {s.stage >= 2 && " 🏆"}{" "}
                 {owned("stamp") && " ◆ București"}
               </p>
@@ -256,7 +271,7 @@ export default function Rewards() {
                 <p>
                   {viewer?.email} · {s.balance} →{" "}
                   {s.balance + s.merge.addedCoins} {t("monede", "coins")} ·{" "}
-                  {levels[s.merge.level][language==="ro"?0:1]}
+                  {levels[s.merge.level][language === "ro" ? 0 : 1]}
                 </p>
                 <p>
                   {s.merge.duplicates}{" "}
@@ -333,8 +348,9 @@ export default function Rewards() {
                           JSON.stringify(
                             {
                               events: r.state.history,
-                              receipts: s.receipts,
-                              wishlist: s.wishlist,
+                              receipts: r.state.receipts,
+                              wishlist: r.state.wishlist,
+                              hidden: r.state.hidden,
                             },
                             null,
                             2,
@@ -582,15 +598,17 @@ function Transfer({
   code,
 }: Props & { code: { value: string; mode: string } | null }) {
   const { t } = usePlatform();
-  const [token, setToken] = useState("");
-  const [origin, setOrigin] = useState("");
+  const [token, setToken] = useState(() =>
+    /^#transfer=[0-9A-F]{12}$/.test(window.location.hash)
+      ? window.location.hash.slice(10)
+      : "",
+  );
+  const origin = window.location.origin;
   useEffect(() => {
     const hash = window.location.hash;
     if (/^#transfer=[0-9A-F]{12}$/.test(hash)) {
-      setToken(hash.slice(10));
       history.replaceState(null, "", "/rewards");
     }
-    setOrigin(window.location.origin);
   }, []);
   return (
     <section className={styles.box}>
@@ -716,13 +734,18 @@ function Shop({ s, run }: Props) {
         {items
           .filter((i) => !filter || s.wishlist.includes(i))
           .map((item) => {
-            const { price, stock, enabled } = s.config.catalog[item];
+            const { price, stock, enabled, budget, committed } =
+              s.config.catalog[item];
             const Icon = icons[item];
             const title = offers[item][language === "ro" ? 0 : 1];
             const r = s.receipts.find(
               (r) => r.item === item && r.status !== "refunded",
             );
-            const available = enabled && stock > 0 && s.config.claims;
+            const available =
+              enabled &&
+              stock > 0 &&
+              budget - committed >= price &&
+              s.config.claims;
             return (
               <section key={item}>
                 <div className={styles.line}>
@@ -881,6 +904,7 @@ function Admin({ s, run }: Props) {
                 action: "config",
                 item,
                 stock: Number(d.get("stock")),
+                budget: Number(d.get("budget")),
                 price: Number(d.get("price")),
                 enabled: d.has("enabled"),
               });
@@ -896,6 +920,18 @@ function Admin({ s, run }: Props) {
                 min={1}
                 max={100000}
                 defaultValue={config.catalog[item].price}
+              />
+            </label>
+            <label>
+              {t("Buget simulat (monede)", "Simulation budget (coins)")} ·{" "}
+              {config.catalog[item].committed} {t("angajate", "committed")}
+              <input
+                name="budget"
+                type="number"
+                required
+                min={config.catalog[item].committed}
+                max={1000000000}
+                defaultValue={config.catalog[item].budget}
               />
             </label>
             <label>

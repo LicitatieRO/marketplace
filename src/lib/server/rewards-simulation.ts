@@ -1,4 +1,5 @@
 import "server-only";
+import { supabaseConfig } from "@/lib/config";
 
 const stagingHost = "licitatiero-staging.vercel.app";
 const stagingOrigin = "https://" + stagingHost;
@@ -13,11 +14,19 @@ export function rewardsSimulationEnabled(
   const env = process.env;
   if (env.REWARDS_SIMULATION === "0" || !host) return false;
   const url = new URL(origin);
+  // Next can inline the public URL at build time. Match the actual SDK
+  // configuration to the runtime binding before allowing any wallet work.
+  const backend = env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
+  if (!demo && (!backend || supabaseConfig().url.replace(/\/$/, "") !== backend))
+    return false;
   if (!env.VERCEL && !env.VERCEL_ENV && !env.VERCEL_PROJECT_ID) {
     return (
       ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
       host === url.host &&
-      (demo || env.REWARDS_SIMULATION === "1")
+      (demo ||
+        (env.REWARDS_SIMULATION === "1" &&
+          !!backend &&
+          /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(backend)))
     );
   }
 
@@ -36,7 +45,6 @@ export function rewardsSimulationEnabled(
     (env.APP_URL === stagingOrigin || env.APP_URL === stagingOrigin + "/") &&
     !!database &&
     /^[a-z0-9]{20}$/.test(database) &&
-    env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ===
-      "https://" + database + ".supabase.co"
+    backend === "https://" + database + ".supabase.co"
   );
 }

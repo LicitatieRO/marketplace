@@ -223,22 +223,20 @@ test.describe("buyer product tour", () => {
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "Desktop map viewport update");
-    // A cached listing may never make a Flight request. Trigger the same pair
-    // of history updates as soon as B8 appears while we are still on the map.
+    // A prefetched listing may not make a Flight request. Inject both history
+    // changes synchronously after the listing push, before the route commits.
     await advanceBuyerTourTo(page, "B7");
     await page.evaluate(() => {
-      const observer = new MutationObserver(() => {
+      window.addEventListener("licitatiero:tour-listing-navigation", () => {
         if (location.pathname !== "/map" ||
             !document.querySelector('[data-testid="tour-dialog"][data-tour-step="B8"]')) return;
-        observer.disconnect();
         const mapUrl = location.href;
         const url = new URL(mapUrl);
         url.searchParams.set("bbox", "25.90,44.20,26.10,44.45");
         window.history.replaceState(null, "", url);
         window.history.replaceState(null, "", mapUrl);
         performance.mark("map-history-changed-at-b8");
-      });
-      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-tour-step"] });
+      }, { once: true });
     });
     await page.getByTestId("tour-next").click();
     await expect(page.getByTestId("tour-dialog")).toHaveAttribute("data-tour-step", "B8");

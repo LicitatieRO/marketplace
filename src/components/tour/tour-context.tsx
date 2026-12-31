@@ -401,6 +401,9 @@ export function TourProvider({ children }: { children: ReactNode }) {
       if (navKeyRef.current !== navKey) {
         navKeyRef.current = navKey;
         router.push(stepRoute);
+        if (step.id === "B8") {
+          window.dispatchEvent(new Event("licitatiero:tour-listing-navigation"));
+        }
       }
     })();
     return () => {

@@ -34,3 +34,16 @@ test("Academy keeps practice isolated and resumes a clock lesson", async ({ page
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(unexpected).toEqual([]);
 });
+
+test.describe("Initial sign-in destinations", () => {
+  test.use({ javaScriptEnabled: false });
+  test("before hydration, tour flags do not replace a comparison or practice destination", async ({ page }) => {
+    const listing = "20000000-0000-4000-8000-000000000001";
+    const second = "30000000-0000-4000-8000-000000000001";
+    for (const target of ["/compare", `/compare?ids=${listing}&ids=${second}&ids=`, `/academy?listing=${listing}`]) {
+      await page.goto(target + (target.includes("?") ? "&" : "?") + "tour=0");
+      const entry = page.locator("a.account-button[data-tour='account-entry']").first();
+      await expect(entry).toHaveAttribute("href", "/account?mode=login&next=" + encodeURIComponent(target));
+    }
+  });
+});

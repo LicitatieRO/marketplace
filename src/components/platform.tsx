@@ -86,7 +86,11 @@ function AccountEntry({ onNavigate }: { onNavigate?: () => void }) {
   const { t, viewer } = usePlatform();
   const pathname = usePathname();
   const params = useSearchParams();
-  const query = params.toString();
+  // The guided tour consumes its flag after hydration. The first HTML link
+  // must already have the same validated destination as the hydrated header.
+  const resumeParams = new URLSearchParams(params.toString());
+  resumeParams.delete("tour");
+  const query = resumeParams.toString();
   const resume = ["/compare", "/academy", "/rewards"].includes(pathname);
   const target = resume
     ? buildAccountSignInUrl(pathname === "/rewards" || !query ? pathname : pathname + "?" + query)

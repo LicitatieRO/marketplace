@@ -1,0 +1,234 @@
+.page {
+  max-width: 1120px;
+  width: calc(100% - 32px);
+  margin: clamp(20px, 4vw, 60px) auto 96px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.page h1,
+.page h2,
+.page h3,
+.amount {
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.13;
+  text-wrap: balance;
+}
+.page h1 {
+  font-size: clamp(1.95rem, 5vw, 3.8rem);
+}
+.page h2 {
+  font-size: 1.4rem;
+  margin: 10px 0 16px;
+}
+.page h3 {
+  font-size: 1.1rem;
+  margin: 18px 0;
+}
+.page p {
+  margin-block: 12px;
+}
+.page small {
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 0.73rem;
+}
+.intro,
+.line,
+.page nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.page nav {
+  justify-content: flex-start;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.page button,
+.page a,
+.page summary {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 2px 6px 2px 0;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  cursor: pointer;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  max-width: 100%;
+}
+.page button:hover:not(:disabled),
+.page a:hover,
+.page [aria-pressed="true"],
+.grid button:not([aria-pressed]),
+.page form button {
+  background: var(--ink);
+  color: var(--paper);
+}
+.page svg {
+  display: inline;
+  vertical-align: middle;
+}
+.page fieldset {
+  border: none;
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+}
+.hero,
+.box,
+.grid section {
+  border-radius: 20px;
+  padding: clamp(16px, 3vw, 32px);
+  min-width: 0;
+}
+.hero {
+  background:
+    radial-gradient(ellipse at 85% 140%, #427365, transparent 58%), #162f3d;
+  color: #fff;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: center;
+  gap: 14px 40px;
+  margin-top: 22px;
+}
+.hero strong {
+  margin-inline-start: auto;
+}
+.amount {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-block: 8px;
+  font-size: clamp(2.5rem, 5vw, 4rem);
+  font-variant-numeric: tabular-nums;
+}
+.amount span {
+  display: grid;
+  place-items: center;
+  font-size: 0.95rem;
+  letter-spacing: -0.06em;
+  border-radius: 50%;
+  height: 2.6rem;
+  width: 2.6rem;
+  background: #fbdb91;
+  box-shadow:
+    inset 0 0 0 3px #f4bf66,
+    0 3px #bb7e36;
+  color: #342617;
+}
+.page progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--soft);
+  accent-color: #e9a754;
+}
+.page progress::-webkit-progress-bar {
+  background: var(--soft);
+}
+.page progress::-webkit-progress-value {
+  background: #d27940;
+}
+.page .hero progress::-webkit-progress-value {
+  background: #ffcf80;
+}
+.page .hero progress::-webkit-progress-bar {
+  background: #537079;
+}
+.page label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 44px;
+  margin-block: 6px;
+}
+.page input:not([type="checkbox"]) {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+  font-size: 16px;
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+}
+.page input[type="checkbox"] {
+  width: 21px;
+  height: 21px;
+}
+.page code {
+  font: 600 1rem monospace;
+  display: block;
+  padding: 14px;
+  letter-spacing: 0.08em;
+  background: var(--soft);
+  margin: 12px 0;
+}
+.grid,
+.box {
+  margin-block: 14px;
+}
+.grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+}
+.box,
+.grid section {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.grid section small {
+  color: var(--green);
+}
+.grid section:nth-child(2) {
+  background: color-mix(in srgb, var(--surface) 88%, #f0a256);
+}
+.grid strong {
+  display: block;
+}
+.frame {
+  padding: 8px 16px;
+  border: 2px double #f4bf66;
+  border-radius: 24px;
+  width: fit-content;
+}
+.notice {
+  min-height: 34px;
+  font-weight: bold;
+  padding-block: 6px;
+}
+.page [role="alert"] {
+  padding: 12px;
+  background: var(--soft);
+  border-left: 4px solid var(--accent);
+}
+@media (max-width: 480px) {
+  .page nav button {
+    flex: 1;
+    margin: 0;
+    font-size: 13px;
+    padding: 8px;
+  }
+  .hero {
+    padding: 20px;
+  }
+  .page h2 {
+    font-size: 1.25rem;
+  }
+}

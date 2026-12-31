@@ -58,7 +58,13 @@ export function useRewards() {
       } catch (e) {
         if (ticket === seq.current) {
           const reason = e instanceof Error ? e.message : "offline";
-          if (reason === "stale" || reason === "overlay") setSnapshot(null);
+          if (
+            input.action === "sync" ||
+            reason === "stale" ||
+            reason === "overlay" ||
+            reason === "disabled"
+          )
+            setSnapshot(null);
           setError(reason);
         }
         return null;
@@ -115,9 +121,7 @@ export function CompareReward({ ids }: { ids: string[] }) {
   if (!state || state.hidden || ids.length < 2 || !state.config.awards)
     return null;
   const key = ids.slice(0, 2).sort().join(",");
-  const done = state.history.some(
-    (e) => e.kind === "discovery" && e.key === key,
-  );
+  const done = state.completed.includes(key);
   return (
     <aside>
       <button

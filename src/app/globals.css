@@ -5323,3 +5323,10 @@ body:has(.tour-dialog[data-tour-step="B8"]) .listing-tour-facts-bundle {
     scroll-behavior: auto;
   }
 }
+
+.workspace-page.comparison-page > h1 {
+  font-size: clamp(1.75rem, 3.5vw, 2.75rem);
+  line-height: 1.15;
+  margin-block: 0.4em;
+  text-wrap: balance;
+}

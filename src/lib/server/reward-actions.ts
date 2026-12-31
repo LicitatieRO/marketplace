@@ -80,6 +80,9 @@ const command = z
       "accept",
       "review",
       "resolve",
+      "support",
+      "acknowledge",
+      "useVoucher",
       "config",
       "export",
     ]),
@@ -405,7 +408,41 @@ export async function rewardAction(
     }
   }
 
-  if (action === "review" || action === "resolve" || action === "config") {
+  if (action === "support" || action === "useVoucher") {
+    account();
+    const receipt = w.receipts.find((r) => r.id === cmd.id);
+    check(receipt, "stale");
+    if (action === "support") {
+      if (!receipt.support) {
+        receipt.support = "open";
+        // An existing delivery keeps its place. Only the receipt owner can flag it.
+        const current = queue.deliveries.find(
+          (x) => x.owner === principal && x.receipt.id === receipt.id,
+        );
+        if (current) current.receipt = receipt;
+        else queue.deliveries.push({ owner: principal, receipt });
+        await tx.put("queue", queue);
+        await save();
+      }
+    } else {
+      check(
+        receipt.item === "voucher" && receipt.status === "delivered",
+        "unavailable",
+      );
+      if (!receipt.usedAt) {
+        check(receipt.expires && now < receipt.expires, "expired");
+        receipt.usedAt = now;
+        await save();
+      }
+    }
+  }
+
+  if (
+    action === "review" ||
+    action === "resolve" ||
+    action === "acknowledge" ||
+    action === "config"
+  ) {
     check(admin && verified, "forbidden");
     if (action === "config") {
       if (cmd.rule) {
@@ -442,7 +479,7 @@ export async function rewardAction(
         owner &&
           /^u:[a-f0-9-]{36}$/.test(owner) &&
           owner !== principal &&
-          cmd.approve !== undefined,
+          (action === "acknowledge" || cmd.approve !== undefined),
         "forbidden",
       );
       const wallet = await tx.get<Wallet | null>(owner, null);
@@ -466,12 +503,31 @@ export async function rewardAction(
           (x) =>
             x.owner !== owner || x.event.kind !== kind || x.event.key !== key,
         );
+      } else if (action === "acknowledge") {
+        const receipt = wallet.receipts.find((r) => r.id === cmd.id);
+        check(
+          receipt && receipt.support === "open" && receipt.status !== "held",
+          "stale",
+        );
+        receipt.support = "reviewed";
+        queue.deliveries = queue.deliveries.filter(
+          (x) => x.owner !== owner || x.receipt.id !== cmd.id,
+        );
       } else {
         const receipt = wallet.receipts.find(
           (r) => r.id === cmd.id && r.status === "held",
         );
         check(receipt, "stale");
         receipt.status = cmd.approve ? "delivered" : "refunded";
+        if (receipt.support === "open") receipt.support = "reviewed";
+        if (
+          cmd.approve &&
+          (receipt.item === "promo" || receipt.item === "voucher")
+        ) {
+          receipt.expires = until(
+            (receipt.item === "promo" ? 7 : 30) * 86400000,
+          );
+        }
         if (!cmd.approve) {
           config.catalog[receipt.item].stock++;
           config.catalog[receipt.item].committed -= receipt.cost;
@@ -513,6 +569,14 @@ export async function rewardAction(
     admin,
     balance: net(),
     history: w.events.slice(-20).reverse(),
+    asOf: now,
+    completed: w.events
+      .filter(
+        (e) =>
+          ["discovery", "listing", "prepare"].includes(e.kind) ||
+          (e.kind === "game" && rewardDay(e.at) === rewardDay(now)),
+      )
+      .map((e) => e.key),
     receipts: w.receipts,
     wishlist: w.wishlist,
     hidden: w.hidden,

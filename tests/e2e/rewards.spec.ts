@@ -46,6 +46,23 @@ test("guest rewards work at phone, tablet and desktop widths", async ({
         page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
       )
       .toBeLessThanOrEqual(1);
+    const category = main.getByRole("combobox", { name: "Category" });
+    await category.selectOption("frame");
+    await expect(
+      main.getByRole("heading", { name: "Strategy workshop" }),
+    ).toHaveCount(0);
+    await main
+      .getByRole("button", { name: "Wishlist Triumphal Arch frame" })
+      .click();
+    await expect(
+      main.getByRole("button", { name: "Wishlist Triumphal Arch frame" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await main
+      .getByRole("button", { name: "Wishlist Triumphal Arch frame" })
+      .click();
+    await expect(
+      main.getByRole("button", { name: "Wishlist Triumphal Arch frame" }),
+    ).toHaveAttribute("aria-pressed", "false");
     await main.getByRole("button", { name: "Missions", exact: true }).click();
   }
   expect(statuses.length).toBeGreaterThan(0);

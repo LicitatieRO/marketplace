@@ -232,3 +232,13 @@
     font-size: 1.25rem;
   }
 }
+
+.page select {
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}

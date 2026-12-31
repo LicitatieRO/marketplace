@@ -236,6 +236,43 @@ describe("simulated reward claims", () => {
     expect((await send(bob)).state.balance).toBe(10);
   });
 
+  it("reconciles pilot support once without repeating fulfilment or debiting again", async () => {
+    const send = simulation();
+    await send(staff, { ...config, item: "voucher" });
+    await send(alice, checkin);
+    await send(alice, { ...claim, item: "voucher" });
+    const owner = "u:" + alice.user;
+    const use = { action: "useVoucher", id: receipt };
+    await expect(send(alice, use)).rejects.toThrow("unavailable");
+    await send(staff, { action: "resolve", owner, id: receipt, approve: true });
+    await expect(send(bob, use)).rejects.toThrow("stale");
+    await expect(send({ ...alice, now: "2026-04-06T10:00:00.000Z" }, use)).rejects.toThrow("expired");
+    expect((await send(alice, use)).state.receipts[0].usedAt).toBe(now);
+    expect((await send({ ...alice, now: "2026-03-08T10:00:00.000Z" }, use)).state.receipts[0].usedAt).toBe(now);
+    const help = { action: "support", id: receipt };
+    await send(alice, help);
+    await send(alice, help);
+    expect((await send(staff)).state.deliveries).toHaveLength(1);
+    const review = { action: "acknowledge", owner, id: receipt };
+    await expect(send(bob, review)).rejects.toThrow("forbidden");
+    await send(staff, review);
+    await expect(send(staff, review)).rejects.toThrow("stale");
+    const state = (await send(alice)).state;
+    expect(state.receipts[0]).toMatchObject({ support: "reviewed", status: "delivered" });
+    expect(state.balance).toBe(5);
+    expect((await send(staff)).state.deliveries).toHaveLength(0);
+  });
+
+  it("preserves completion when the activity list rolls over", async () => {
+    const send = simulation();
+    await send(alice, {action:"earn", kind:"prepare", key:"checklist", proof:[true,true,true]});
+    for (let day = 1; day <= 21; day++)
+      await send({ ...alice, now: new Date(Date.parse(now) + day * 86400000).toISOString() }, checkin);
+    const { state } = await send({ ...alice, now:"2026-04-01T10:00:00.000Z" });
+    expect(state.history).toHaveLength(20);
+    expect(state.completed).toContain("checklist");
+  });
+
   it("releases a failed delivery exactly once and restores stock", async () => {
     const send = simulation();
     await send(staff, { ...config, item: "voucher" });

@@ -62,7 +62,7 @@ function policy(versions: RewardRules[]) {
 
 const core = ["budget", "clock", "conditions"];
 const lessons = new Set([...core, "assessment", "costs"]);
-const everyday = {
+export const everyday = {
   discovery: { award: 10, limit: 20 },
   prepare: { award: 15, limit: 30 },
   checkin: { award: 10, limit: 10 },

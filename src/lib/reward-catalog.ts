@@ -23,6 +23,9 @@ export type Receipt = {
   item: Item;
   cost: number;
   at: string;
+  expires?: string;
+  usedAt?: string;
+  support?: "open" | "reviewed";
   status: "held" | "delivered" | "refunded";
 };
 export type Config = {
@@ -63,6 +66,8 @@ export type RewardState = ReturnType<typeof calculate> & {
   balance: number;
   receipts: Receipt[];
   history: RewardEvent[];
+  completed: string[];
+  asOf: string;
   config: Config;
   wishlist: Item[];
   hidden: boolean;

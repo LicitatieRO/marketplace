@@ -26,6 +26,7 @@ import {
   type RewardState,
   type Command,
 } from "@/lib/reward-catalog";
+import { everyday } from "@/lib/rewards-engine";
 import styles from "./rewards.module.css";
 
 type Run = (command: Command) => Promise<boolean>;
@@ -314,10 +315,67 @@ export default function Rewards() {
                   <History /> {t("Activitate recentă", "Recent activity")}
                 </h2>
                 {[...s.receipts].reverse().map((r) => (
-                  <p key={r.id}>
-                    {offers[r.item][language === "ro" ? 0 : 1]} · {r.cost} ·{" "}
-                    {t(...labels[r.status])} · {r.id.slice(0, 8)}
-                  </p>
+                  <details key={r.id}>
+                    <summary>
+                      {offers[r.item][language === "ro" ? 0 : 1]} · {r.cost} ·{" "}
+                      {t(...labels[r.status])}
+                    </summary>
+                    <p>
+                      {t("Referință", "Reference")} · {r.id}
+                    </p>
+                    {r.expires && (
+                      <p>
+                        {r.usedAt
+                          ? t("Folosit", "Used")
+                          : r.expires <= s.asOf
+                            ? t("Expirat", "Expired")
+                            : r.item === "promo"
+                              ? t(
+                                  "Promovat · simulare până la",
+                                  "Promoted · simulated until",
+                                )
+                              : t("Valabil până la", "Valid until")}{" "}
+                        {new Date(r.usedAt ?? r.expires).toLocaleString(
+                          language === "ro" ? "ro-RO" : "en-GB",
+                          { timeZone: "Europe/Bucharest" },
+                        )}{" "}
+                        · {t("București", "Bucharest")}
+                      </p>
+                    )}
+                    {r.item === "voucher" &&
+                      r.expires &&
+                      r.expires > s.asOf &&
+                      !r.usedAt && (
+                        <button
+                          onClick={() =>
+                            void run({ action: "useVoucher", id: r.id })
+                          }
+                        >
+                          {t(
+                            "Simulează folosirea o singură dată",
+                            "Simulate single use",
+                          )}
+                        </button>
+                      )}
+                    {r.support ? (
+                      <p>
+                        {r.support === "open"
+                          ? t("În verificare", "Under review")
+                          : t("Verificat", "Reviewed")}
+                      </p>
+                    ) : (
+                      <button
+                        onClick={() =>
+                          void run({ action: "support", id: r.id })
+                        }
+                      >
+                        {t(
+                          "Solicită verificarea în pilot",
+                          "Request pilot support",
+                        )}
+                      </button>
+                    )}
+                  </details>
                 ))}
                 {s.history.map((e, i) => (
                   <p key={i}>
@@ -393,15 +451,24 @@ function Missions({ s, run }: Props) {
   const [invite, setInvite] = useState("");
   const earn = (kind: string, key: string, proof?: unknown) =>
     run({ action: "earn", kind, key, proof });
-  const has = (key: string) => s.history.some((e) => e.key === key);
-  const played = (key: string) =>
-    s.history.some(
-      (e) =>
-        e.key === key &&
-        new Intl.DateTimeFormat("sv-SE", {
-          timeZone: "Europe/Bucharest",
-        }).format(new Date(e.at)) === s.day,
+  const has = (key: string) => s.completed.includes(key);
+  const allowance = (kind: keyof typeof everyday) => {
+    const { limit, award } = everyday[kind];
+    const left = Math.min(
+      limit - s.used[kind],
+      s.everydayLimit - s.everydayUsed,
     );
+    return (
+      <p>
+        {!s.config.awards
+          ? t("Recompense suspendate", "Awards paused")
+          : t(
+              `Până la ${award} monede · ${left} disponibile azi`,
+              `Up to ${award} coins · ${left} available today`,
+            )}
+      </p>
+    );
+  };
   useEffect(() => {
     if (!s.verified) return;
     const controller = new AbortController();
@@ -422,6 +489,7 @@ function Missions({ s, run }: Props) {
             "Come back each day. Taking a break never costs coins.",
           )}
         </p>
+        {allowance("checkin")}
         <button
           disabled={!!s.used.checkin || !s.config.awards}
           onClick={() => void earn("checkin", "daily")}
@@ -440,6 +508,7 @@ function Missions({ s, run }: Props) {
             "Choose two different listings and review the conditions.",
           )}
         </p>
+        {allowance("discovery")}
         <Link href="/compare">
           {t("Compară", "Compare")} <ArrowUpRight size={16} />
         </Link>
@@ -450,6 +519,7 @@ function Missions({ s, run }: Props) {
       <section>
         <small>{t("Pregătire", "Preparation")}</small>
         <h2>{t("Înainte de ofertă", "Before bidding")}</h2>
+        {allowance("prepare")}
         {[
           t("Am stabilit un buget", "I set a budget"),
           t("Am verificat documentele", "I checked the documents"),
@@ -467,7 +537,9 @@ function Missions({ s, run }: Props) {
           </label>
         ))}
         <button
-          disabled={!answers.every(Boolean) || has("checklist")}
+          disabled={
+            !s.config.awards || !answers.every(Boolean) || has("checklist")
+          }
           onClick={() => void earn("prepare", "checklist", answers)}
         >
           {has("checklist")
@@ -477,7 +549,7 @@ function Missions({ s, run }: Props) {
         <Link href="/saved-searches">{t("Căutări", "Searches")}</Link>
         {s.verified && (
           <button
-            disabled={has("search")}
+            disabled={!s.config.awards || has("search")}
             onClick={() => void earn("prepare", "search")}
           >
             {t("Verifică prima căutare salvată", "Check my first saved search")}
@@ -500,7 +572,8 @@ function Missions({ s, run }: Props) {
                   "€50,000 budget. Next bid €51,000.",
                 )}
           </h2>
-          {played(id) ? (
+          {!has(id) && allowance("game")}
+          {has(id) ? (
             <p>
               <CheckCircle2 />
               {t("Rezolvat azi", "Solved today")}
@@ -512,6 +585,7 @@ function Missions({ s, run }: Props) {
             ).map((a, j) => (
               <button
                 key={a}
+                disabled={!s.config.awards}
                 onClick={() => {
                   if (i !== j) return setWrong(id);
                   setWrong("");
@@ -540,10 +614,16 @@ function Missions({ s, run }: Props) {
             "Submit a published property for review. One award per property.",
           )}
         </p>
+        <p>
+          {t(
+            "100 de monede după aprobare · maximum două pe săptămână",
+            "100 coins after approval · up to two per week",
+          )}
+        </p>
         {properties.map((p) => (
           <button
             key={p.id}
-            disabled={has(p.id)}
+            disabled={!s.config.awards || has(p.id)}
             onClick={() => void earn("listing", p.id)}
           >
             {p.title}
@@ -554,6 +634,12 @@ function Missions({ s, run }: Props) {
       <section>
         <small>{t("Comunitate", "Community")}</small>
         <h2>{t("Invită un prieten", "Invite a friend")}</h2>
+        <p>
+          {t(
+            "50 de monede după aprobare · maximum patru pe lună",
+            "50 coins after approval · up to four per month",
+          )}
+        </p>
         <p>
           {t(
             "Conturile noi pot introduce un cod în primele 7 zile, înaintea misiunii de căutare salvată. Recompensa necesită evaluare.",
@@ -695,6 +781,19 @@ function Shop({ s, run }: Props) {
     price: number;
   } | null>(null);
   const [filter, setFilter] = useState(false);
+  const [family, setFamily] = useState("");
+  const names: Record<Item, string> = {
+    slot: t("Instrumente pentru cumpărători", "Buyer tools"),
+    frame: t("Personalizare", "Profile"),
+    pack: t("Academie", "Academy"),
+    stamp: t("Colecții", "Collections"),
+    promo: t("Proprietari", "Sellers"),
+    voucher: t("Vouchere", "Vouchers"),
+    gift: t("Cadouri", "Gifts"),
+  };
+  const visible = items.filter(
+    (i) => (!family || i === family) && (!filter || s.wishlist.includes(i)),
+  );
   const details: Record<Item, string> = {
     slot: t(
       "Cu cinci căutări salvate poți adăuga o a șasea. Aceleași limite de alerte.",
@@ -713,12 +812,12 @@ function Shop({ s, run }: Props) {
       "Extra strategy exercises.",
     ),
     promo: t(
-      "Promovare simulată fără schimbarea ordinii.",
-      "Simulated label without ranking changes.",
+      "Etichetă simulată în istoricul tău timp de 7 zile, fără schimbarea ordinii.",
+      "Simulated label in your history for 7 days, with no ranking changes.",
     ),
     voucher: t(
-      "Voucher de test, fără valoare comercială.",
-      "Simulated voucher with no commercial value.",
+      "Voucher de test de unică folosință timp de 30 de zile, fără valoare comercială.",
+      "Single-use test voucher valid for 30 days, with no commercial value.",
     ),
     gift: t(
       "Doar simulare. Nu se expediază produse.",
@@ -727,106 +826,120 @@ function Shop({ s, run }: Props) {
   };
   return (
     <>
+      <label>
+        {t("Categorie", "Category")}
+        <select value={family} onChange={(e) => setFamily(e.target.value)}>
+          <option value="">{t("Toate categoriile", "All categories")}</option>
+          {items.map((i) => (
+            <option key={i} value={i}>
+              {names[i]}
+            </option>
+          ))}
+        </select>
+      </label>
       <button aria-pressed={filter} onClick={() => setFilter(!filter)}>
         {t("Favorite", "Wishlist")} · {s.wishlist.length}
       </button>
+      {!visible.length && (
+        <p role="status">
+          {t(
+            "Nicio recompensă salvată în această selecție.",
+            "No saved rewards in this selection.",
+          )}
+        </p>
+      )}
       <div className={styles.grid}>
-        {items
-          .filter((i) => !filter || s.wishlist.includes(i))
-          .map((item) => {
-            const { price, stock, enabled, budget, committed } =
-              s.config.catalog[item];
-            const Icon = icons[item];
-            const title = offers[item][language === "ro" ? 0 : 1];
-            const r = s.receipts.find(
-              (r) => r.item === item && r.status !== "refunded",
-            );
-            const available =
-              enabled &&
-              stock > 0 &&
-              budget - committed >= price &&
-              s.config.claims;
-            return (
-              <section key={item}>
-                <div className={styles.line}>
-                  <Icon size={28} />
-                  <button
-                    aria-label={t("Favorite", "Wishlist") + " " + title}
-                    aria-pressed={s.wishlist.includes(item)}
-                    onClick={() => void run({ action: "wish", item })}
-                  >
-                    <Bookmark size={18} />
-                  </button>
-                </div>
-                <h2>{title}</h2>
-                <p>{details[item]}</p>
-                {r ? (
-                  <strong>
-                    {t(...labels[r.status])}{" "}
-                    {item === "slot" && (
-                      <Link href="/saved-searches">
-                        {t("Căutări", "Searches")}
-                      </Link>
-                    )}
-                    {item === "pack" && (
-                      <Link href="/academy">{t("Atelier", "Workshop")}</Link>
-                    )}
-                  </strong>
-                ) : !available ? (
-                  <span>
-                    {t("Indisponibil în pilot", "Unavailable in pilot")}
-                  </span>
-                ) : (
-                  <>
-                    <Meter
-                      label={t("Monede", "Coins")}
-                      value={Math.min(s.balance, price)}
-                      max={price}
-                    />
-                    {!s.verified ? (
-                      <Link href={signIn}>
-                        {t(
-                          "Cont verificat necesar",
-                          "Verified account required",
-                        )}
-                      </Link>
-                    ) : chosen?.item === item && chosen.price === price ? (
-                      <>
-                        <p>
-                          {t("După revendicare", "After claiming")}:{" "}
-                          {s.balance - price} LR
-                        </p>
-                        <button
-                          onClick={async () => {
-                            if (await run({ action: "claim", ...chosen }))
-                              setChosen(null);
-                          }}
-                        >
-                          {t("Confirmă", "Confirm")} · {price} LR
-                        </button>
-                        <button onClick={() => setChosen(null)}>
-                          {t("Anulează", "Cancel")}
-                        </button>
-                      </>
-                    ) : (
+        {visible.map((item) => {
+          const { price, stock, enabled, budget, committed } =
+            s.config.catalog[item];
+          const Icon = icons[item];
+          const title = offers[item][language === "ro" ? 0 : 1];
+          const r = s.receipts.find(
+            (r) => r.item === item && r.status !== "refunded",
+          );
+          const available =
+            enabled &&
+            stock > 0 &&
+            budget - committed >= price &&
+            s.config.claims;
+          return (
+            <section key={item}>
+              <div className={styles.line}>
+                <Icon size={28} />
+                <button
+                  aria-label={t("Favorite", "Wishlist") + " " + title}
+                  aria-pressed={s.wishlist.includes(item)}
+                  onClick={() => void run({ action: "wish", item })}
+                >
+                  <Bookmark size={18} />
+                </button>
+              </div>
+              <h2>{title}</h2>
+              <p>{details[item]}</p>
+              {r ? (
+                <strong>
+                  {t(...labels[r.status])}{" "}
+                  {item === "slot" && (
+                    <Link href="/saved-searches">
+                      {t("Căutări", "Searches")}
+                    </Link>
+                  )}
+                  {item === "pack" && (
+                    <Link href="/academy">{t("Atelier", "Workshop")}</Link>
+                  )}
+                </strong>
+              ) : !available ? (
+                <span>
+                  {t("Indisponibil în pilot", "Unavailable in pilot")}
+                </span>
+              ) : (
+                <>
+                  <Meter
+                    label={t("Monede", "Coins")}
+                    value={Math.min(s.balance, price)}
+                    max={price}
+                  />
+                  {!s.verified ? (
+                    <Link href={signIn}>
+                      {t("Cont verificat necesar", "Verified account required")}
+                    </Link>
+                  ) : chosen?.item === item && chosen.price === price ? (
+                    <>
+                      <p>
+                        {t("După revendicare", "After claiming")}:{" "}
+                        {s.balance - price} LR
+                      </p>
                       <button
-                        disabled={s.balance < price}
-                        onClick={() =>
-                          setChosen({ item, id: crypto.randomUUID(), price })
-                        }
+                        onClick={async () => {
+                          if (await run({ action: "claim", ...chosen }))
+                            setChosen(null);
+                        }}
                       >
-                        {s.balance < price
-                          ? t("Necesar", "Still needed") +
-                            " " +
-                            (price - s.balance)
-                          : t("Revendică", "Redeem")}
+                        {t("Confirmă", "Confirm")} · {price} LR
                       </button>
-                    )}
-                  </>
-                )}
-              </section>
-            );
-          })}
+                      <button onClick={() => setChosen(null)}>
+                        {t("Anulează", "Cancel")}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      disabled={s.balance < price}
+                      onClick={() =>
+                        setChosen({ item, id: crypto.randomUUID(), price })
+                      }
+                    >
+                      {s.balance < price
+                        ? t("Necesar", "Still needed") +
+                          " " +
+                          (price - s.balance)
+                        : t("Revendică", "Redeem")}
+                    </button>
+                  )}
+                </>
+              )}
+            </section>
+          );
+        })}
       </div>
     </>
   );
@@ -879,17 +992,29 @@ function Admin({ s, run }: Props) {
       ))}
       {s.deliveries.map(({ owner, receipt: r }) => (
         <p key={r.id}>
-          {r.id} · {r.item}
-          {[true, false].map((approve) => (
+          {r.id} · {r.item}{" "}
+          {r.support === "open" &&
+            t("Solicitare de verificare", "Support requested")}
+          {r.status !== "held" ? (
             <button
-              key={String(approve)}
               onClick={() =>
-                void run({ action: "resolve", id: r.id, owner, approve })
+                void run({ action: "acknowledge", owner, id: r.id })
               }
             >
-              {approve ? t("Livrat", "Delivered") : t("Restituie", "Refund")}
+              {t("Marchează verificat", "Mark reviewed")}
             </button>
-          ))}
+          ) : (
+            [true, false].map((approve) => (
+              <button
+                key={String(approve)}
+                onClick={() =>
+                  void run({ action: "resolve", id: r.id, owner, approve })
+                }
+              >
+                {approve ? t("Livrat", "Delivered") : t("Restituie", "Refund")}
+              </button>
+            ))
+          )}
         </p>
       ))}
       <details>

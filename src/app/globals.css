@@ -5028,11 +5028,11 @@ body:has(.tour-root) .cookie-consent-sheet {
   margin: 0 auto 12px;
 }
 .tour-progress-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 44px;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 8px;
+  gap: 12px;
+  margin: -8px -8px 4px 0;
 }
 .tour-step-label {
   font-size: 12px;
@@ -5042,7 +5042,9 @@ body:has(.tour-root) .cookie-consent-sheet {
   margin: 0;
 }
 .tour-dot-bar {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 4px;
 }
 .tour-dot-bar span {
@@ -5076,20 +5078,15 @@ body:has(.tour-root) .cookie-consent-sheet {
 }
 .tour-dialog-actions {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.tour-dialog-actions-main {
-  display: flex;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
-.tour-dialog-actions-main .button {
+.tour-dialog-actions .button {
   min-height: 44px;
   min-width: 44px;
 }
-.tour-link-button,
 .tour-required-hint {
   font-size: 14px;
   color: var(--muted);
@@ -5099,9 +5096,10 @@ body:has(.tour-root) .cookie-consent-sheet {
   padding: 4px 0;
 }
 .tour-close {
-  position: absolute;
-  top: 10px;
-  right: 10px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
   border: none;
   background: transparent;
   font-size: 22px;

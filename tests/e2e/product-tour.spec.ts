@@ -99,7 +99,7 @@ async function walkBuyerSteps(page: import("@playwright/test").Page) {
 }
 
 test.describe("buyer product tour", () => {
-  test("desktop ?tour=1 walks B1→B2 then skips", async ({ page }) => {
+  test("desktop ?tour=1 walks B1→B2 then closes and saves progress", async ({ page }) => {
     await page.goto("/?tour=1");
     const dialog = page.getByTestId("tour-dialog");
     await expect(dialog).toBeVisible();
@@ -112,7 +112,7 @@ test.describe("buyer product tour", () => {
     await expect(dialog.getByRole("heading", { level: 2 })).toContainText(
       "simulare",
     );
-    await page.getByTestId("tour-skip").click();
+    await page.getByTestId("tour-close").click();
     await expect(dialog).toHaveCount(0);
     const stored = await page.evaluate(() =>
       localStorage.getItem("licitatiero-tour"),
@@ -120,19 +120,19 @@ test.describe("buyer product tour", () => {
     expect(stored).toContain('"resume"');
   });
 
-  test("Enter on skip ends tour; focus stable after target resolves", async ({
+  test("Close keeps focus as the target resolves and Enter saves the tour", async ({
     page,
   }) => {
     await page.goto("/?tour=1");
     const dialog = page.getByTestId("tour-dialog");
     await expect(dialog).toBeVisible();
-    await page.getByTestId("tour-skip").focus();
+    await page.getByTestId("tour-close").focus();
     await expect(page.getByTestId("tour-next")).toBeEnabled({ timeout: 15_000 });
     await expect
       .poll(async () =>
         page.evaluate(
           () =>
-            document.activeElement?.getAttribute("data-testid") === "tour-skip",
+            document.activeElement?.getAttribute("data-testid") === "tour-close",
         ),
       )
       .toBe(true);
@@ -254,6 +254,18 @@ test.describe("buyer product tour", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await advanceBuyerTourTo(page, "B8", "/?tour=1");
     const sheet = page.getByTestId("tour-dialog");
+    await expect(sheet.getByTestId("tour-skip")).toHaveCount(0);
+    const exit = sheet.getByTestId("tour-close");
+    await expect(exit).toHaveAccessibleName(/Close tour and save progress|Închide turul și salvează progresul/);
+    await expect(async () => {
+      const [dots, button] = await Promise.all([
+        sheet.locator(".tour-dot-bar").boundingBox(),
+        exit.boundingBox(),
+      ]);
+      expect(dots && button && dots.x + dots.width + 8 <= button.x).toBe(true);
+      expect(button!.width).toBeGreaterThanOrEqual(44);
+      expect(button!.height).toBeGreaterThanOrEqual(44);
+    }).toPass({ timeout: 5000 });
     const banner = page.getByTestId("cookie-consent-banner");
     const next = page.getByTestId("tour-next");
     const facts = page.locator('[data-tour="listing-detail-facts"]');
@@ -327,13 +339,15 @@ test.describe("buyer product tour", () => {
       await rejectByPointer();
       await expect(tour).toBeFocused();
       const close = page.getByTestId("tour-close");
-      await next.focus();
+      await close.focus();
       await page.keyboard.press("Tab");
-      await expect(close).toBeFocused();
+      await expect(page.getByTestId("tour-back")).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(next).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(tour).toBeFocused();
       await page.keyboard.press("Shift+Tab");
-      await expect(close).toBeFocused();
+      await expect(next).toBeFocused();
       await page.keyboard.press("Tab");
       await page.keyboard.press("Enter");
       await expect(reject).toBeFocused();
@@ -342,7 +356,7 @@ test.describe("buyer product tour", () => {
       await expect(banner).toBeHidden();
       await expect(tour).toBeFocused();
       await page.keyboard.press("Tab");
-      await expect(page.getByTestId("tour-skip")).toBeFocused();
+      await expect(page.getByTestId("tour-close")).toBeFocused();
       await page.keyboard.press("Shift+Tab");
       await expect(tour).toBeFocused();
     } else {
@@ -461,7 +475,7 @@ test.describe("owner product tour", () => {
         1,
       );
     }
-    await page.getByTestId("tour-skip").click();
+    await page.getByTestId("tour-close").click();
     await expect(page).not.toHaveURL(/tab=owner/);
   });
 

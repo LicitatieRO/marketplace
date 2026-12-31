@@ -12,7 +12,7 @@ export const tourUi = {
       `Continuă turul (${current} / ${total})`,
       `Resume tour (${current} / ${total})`,
     ] as const,
-  skipTour: ["Sari peste", "Skip"] as const,
+  pauseTour: ["Închide turul și salvează progresul", "Close tour and save progress"] as const,
   skipStep: ["Sari pasul", "Skip step"] as const,
   closeTour: ["Închide", "Close"] as const,
   back: ["Înapoi", "Back"] as const,

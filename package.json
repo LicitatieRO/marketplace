@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:rewards-api": "vitest run tests/unit/rewards-api.test.ts",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:visual": "npx --no-install playwright test -c playwright.visual.config.ts",

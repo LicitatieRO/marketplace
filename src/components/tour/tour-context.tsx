@@ -791,6 +791,16 @@ export function TourProvider({ children }: { children: ReactNode }) {
                 />
               ))}
             </div>
+            <button
+              type="button"
+              className="tour-close"
+              data-testid="tour-close"
+              aria-label={translate(language, ...tourUi.pauseTour)}
+              title={translate(language, ...tourUi.pauseTour)}
+              onClick={endTour}
+            >
+              ×
+            </button>
           </div>
           <h2 id="tour-dialog-title" ref={titleRef} tabIndex={-1}>
             {centeredMissing
@@ -817,49 +827,39 @@ export function TourProvider({ children }: { children: ReactNode }) {
             </label>
           ) : null}
           <div className="tour-dialog-actions">
-            <button
-              type="button"
-              className="tour-link-button"
-              data-testid="tour-skip"
-              onClick={endTour}
-            >
-              {translate(language, ...tourUi.skipTour)}
-            </button>
-            <div className="tour-dialog-actions-main">
-              {!isFirst ? (
-                <button
-                  type="button"
-                  className="button"
-                  data-testid="tour-back"
-                  onClick={() => dispatch({ type: "BACK" })}
-                >
-                  {translate(language, ...tourUi.back)}
-                </button>
-              ) : null}
-              {step.action === "required" && !centeredMissing ? (
-                <span className="tour-required-hint" data-testid="tour-required-hint">
-                  {translate(language, ...tourUi.requiredHint)}
-                </span>
-              ) : null}
-              {(step.action !== "required" ||
-                centeredMissing ||
-                Boolean(step.advanceRoute)) && (
-                <button
-                  ref={nextRef}
-                  type="button"
-                  className="button primary"
-                  data-testid="tour-next"
-                  disabled={!centeredMissing && (waiting || !targetRect)}
-                  onClick={onPrimary}
-                >
-                  {centeredMissing
-                    ? translate(language, ...tourUi.skipStep)
-                    : isLast
-                      ? translate(language, ...tourUi.done)
-                      : translate(language, ...tourUi.next)}
-                </button>
-              )}
-            </div>
+            {!isFirst ? (
+              <button
+                type="button"
+                className="button"
+                data-testid="tour-back"
+                onClick={() => dispatch({ type: "BACK" })}
+              >
+                {translate(language, ...tourUi.back)}
+              </button>
+            ) : null}
+            {step.action === "required" && !centeredMissing ? (
+              <span className="tour-required-hint" data-testid="tour-required-hint">
+                {translate(language, ...tourUi.requiredHint)}
+              </span>
+            ) : null}
+            {(step.action !== "required" ||
+              centeredMissing ||
+              Boolean(step.advanceRoute)) && (
+              <button
+                ref={nextRef}
+                type="button"
+                className="button primary"
+                data-testid="tour-next"
+                disabled={!centeredMissing && (waiting || !targetRect)}
+                onClick={onPrimary}
+              >
+                {centeredMissing
+                  ? translate(language, ...tourUi.skipStep)
+                  : isLast
+                    ? translate(language, ...tourUi.done)
+                    : translate(language, ...tourUi.next)}
+              </button>
+            )}
           </div>
           {isLast && step.handoffOwnerTour ? (
             <button
@@ -871,15 +871,6 @@ export function TourProvider({ children }: { children: ReactNode }) {
               {translate(language, ...tourUi.ownerHandoff)}
             </button>
           ) : null}
-          <button
-            type="button"
-            className="tour-close"
-            data-testid="tour-close"
-            aria-label={translate(language, ...tourUi.closeTour)}
-            onClick={endTour}
-          >
-            ×
-          </button>
         </div>
         <div ref={liveRef} className="sr-only" aria-live="polite" />
       </div>

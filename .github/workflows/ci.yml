@@ -342,6 +342,16 @@ jobs:
           E2E_BACKEND: '1'
           CI: 'true'
           APP_URL: http://localhost:3000
+      - name: Simulated rewards lifecycle with separate verified staff and guests
+        if: steps.classify.outputs.backend-mode != 'skip'
+        run: npm run test:e2e:backend -- tests/e2e/rewards-lifecycle.spec.ts --workers=1
+        env:
+          CI: 'true'
+          E2E_BACKEND: '1'
+          E2E_REWARDS_LIFECYCLE: '1'
+          REWARDS_SIMULATION: '1'
+          APP_URL: http://localhost:3000
+          EMAIL_DELIVERY_MODE: staging_outbox
       - name: Stop local backend
         if: always() && steps.classify.outputs.backend-mode != 'skip'
         run: npx --no-install supabase stop

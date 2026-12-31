@@ -48,8 +48,10 @@ export function ListingTour360({
         <button
           type="button"
           className="button secondary"
-          onClick={() => {
+          onClick={(event) => {
             if (!allowsOptionalContent) {
+              // Touch and Safari do not always focus a button when activating it.
+              event.currentTarget.focus({ preventScroll: true });
               openCookiePreferences();
               return;
             }

@@ -4967,6 +4967,11 @@ body:has(.tour-dialog[data-tour-step="B8"]) .listing-tour-facts-bundle {
   z-index: 1000;
   pointer-events: none;
 }
+/* A consent sheet reopened from the tour must receive pointer input above
+   both the backdrop (1000) and the tour notification (1001). */
+body:has(.tour-root) .cookie-consent-sheet {
+  z-index: 1002;
+}
 .tour-root--static .tour-spotlight,
 .tour-root--static .tour-backdrop,
 .tour-root--static .tour-dialog {

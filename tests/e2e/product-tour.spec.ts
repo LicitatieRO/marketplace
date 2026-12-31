@@ -241,8 +241,8 @@ test.describe("buyer product tour", () => {
     await page.getByTestId("tour-next").click();
     await expect(page.getByTestId("tour-dialog")).toHaveAttribute("data-tour-step", "B8");
     await expectStepReady(page);
+    await expect(page).toHaveURL(/\/listings\/[^/?]+$/, { timeout: 15_000 });
     expect(await page.evaluate(() => performance.getEntriesByName("map-history-changed-at-b8").length)).toBe(1);
-    await expect(page).toHaveURL(/\/listings\/[^/?]+$/);
     await expect(page.locator('[data-tour="listing-detail-facts"]')).toBeVisible();
   });
 

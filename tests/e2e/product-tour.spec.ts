@@ -255,6 +255,9 @@ test.describe("buyer product tour", () => {
     await advanceBuyerTourTo(page, "B8", "/?tour=1");
     const sheet = page.getByTestId("tour-dialog");
     await expect(sheet.getByTestId("tour-skip")).toHaveCount(0);
+    const heading = sheet.getByRole("heading", { level: 2 });
+    await expect(heading).toHaveCSS("letter-spacing", "normal");
+    expect(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     const exit = sheet.getByTestId("tour-close");
     await expect(exit).toHaveAccessibleName(/Close tour and save progress|Închide turul și salvează progresul/);
     await expect(async () => {

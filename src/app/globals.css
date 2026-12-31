@@ -5062,7 +5062,10 @@ body:has(.tour-root) .cookie-consent-sheet {
 }
 .tour-dialog h2 {
   margin: 0 0 8px;
-  font-size: 1.15rem;
+  font-size: 1.25rem;
+  letter-spacing: normal;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .tour-dialog-body {
   margin: 0 0 14px;

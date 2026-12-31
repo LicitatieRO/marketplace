@@ -64,6 +64,7 @@ const rules = z.object({
   intermediateBonus: z.number().int().min(0).max(1000),
   graduateBonus: z.number().int().min(1).max(2000),
 });
+const maxStock = 10000;
 const command = z
   .object({
     action: z.enum([
@@ -98,7 +99,7 @@ const command = z
     approve: z.boolean().optional(),
     enabled: z.boolean().optional(),
     budget: z.number().int().min(0).max(1000000000).optional(),
-    stock: z.number().int().min(0).max(10000).optional(),
+    stock: z.number().int().min(0).max(maxStock).optional(),
     rule: rules.optional(),
   })
   .strict();
@@ -412,17 +413,22 @@ export async function rewardAction(
     account();
     const receipt = w.receipts.find((r) => r.id === cmd.id);
     check(receipt, "stale");
-    if (action === "support") {
-      if (!receipt.support) {
-        receipt.support = "open";
-        // An existing delivery keeps its place. Only the receipt owner can flag it.
+    const saveReceipt = async () => {
+      // Keep the open support ticket and the wallet in the same transaction.
+      if (receipt.support === "open") {
         const current = queue.deliveries.find(
           (x) => x.owner === principal && x.receipt.id === receipt.id,
         );
         if (current) current.receipt = receipt;
         else queue.deliveries.push({ owner: principal, receipt });
         await tx.put("queue", queue);
-        await save();
+      }
+      await save();
+    };
+    if (action === "support") {
+      if (!receipt.support) {
+        receipt.support = "open";
+        await saveReceipt();
       }
     } else {
       check(
@@ -432,7 +438,7 @@ export async function rewardAction(
       if (!receipt.usedAt) {
         check(receipt.expires && now < receipt.expires, "expired");
         receipt.usedAt = now;
-        await save();
+        await saveReceipt();
       }
     }
   }
@@ -459,7 +465,14 @@ export async function rewardAction(
           cmd.stock !== undefined && cmd.price && cmd.enabled !== undefined,
         );
         const { committed, budget } = config.catalog[item];
-        check((cmd.budget ?? budget) >= committed, "unavailable");
+        // Each pending order can still return one unit on refund.
+        const held = queue.deliveries.filter(
+          (x) => x.receipt.item === item && x.receipt.status === "held",
+        ).length;
+        check(
+          (cmd.budget ?? budget) >= committed && cmd.stock + held <= maxStock,
+          "unavailable",
+        );
         config.catalog[item] = {
           committed,
           budget: cmd.budget ?? budget,

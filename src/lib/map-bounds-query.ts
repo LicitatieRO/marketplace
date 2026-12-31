@@ -44,3 +44,36 @@ export function mapBboxQueryEquals(
 }
 
 export const MAP_BOUNDS_DEBOUNCE_MS = 300;
+
+/** Keep the latest viewport available for a post-bid refresh even after a failed pan. */
+export class MapListingRequests {
+  private key = "";
+  private controller?: AbortController;
+  private bounds: MapBbox | null = null;
+
+  get latest() {
+    return this.bounds;
+  }
+
+  begin(bounds: MapBbox) {
+    const normalized = normalizeMapBbox(bounds);
+    const key = `${normalized.west},${normalized.south},${normalized.east},${normalized.north}`;
+    if (key === this.key) return null;
+    this.controller?.abort();
+    this.controller = new AbortController();
+    this.key = key;
+    this.bounds = normalized;
+    return { normalized, signal: this.controller.signal };
+  }
+
+  invalidate() {
+    this.key = "";
+    return this.bounds;
+  }
+
+  clear() {
+    this.controller?.abort();
+    this.key = "";
+    this.bounds = null;
+  }
+}

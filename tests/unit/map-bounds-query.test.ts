@@ -1,9 +1,37 @@
 import { describe, expect, it } from "vitest";
 import {
+  MapListingRequests,
   mapBboxQueryEquals,
   mapBboxQueryKey,
   normalizeMapBbox,
 } from "@/lib/map-bounds-query";
+
+describe("map listing refresh", () => {
+  const initial = { west: 25, south: 44, east: 27, north: 45 };
+  const moved = { ...initial, west: 25.1 };
+
+  it("refreshes the last requested viewport after a failed pan and a confirmed bid", () => {
+    const requests = new MapListingRequests();
+    const first = requests.begin(initial)!;
+    expect(requests.begin(initial)).toBeNull();
+    const pan = requests.begin(moved)!;
+    expect(first.signal.aborted).toBe(true);
+    requests.invalidate(); // The pan failed during bid confirmation.
+    const refresh = requests.invalidate(); // The bid succeeded.
+    expect(refresh).toEqual(moved);
+    expect(requests.begin(refresh!)?.normalized).toEqual(moved);
+    expect(pan.signal.aborted).toBe(true);
+  });
+
+  it("cancels the old request and allows the same bounds on remount", () => {
+    const requests = new MapListingRequests();
+    const first = requests.begin(initial)!;
+    requests.clear();
+    expect(first.signal.aborted).toBe(true);
+    expect(requests.invalidate()).toBeNull();
+    expect(requests.begin(initial)?.signal.aborted).toBe(false);
+  });
+});
 
 describe("map-bounds-query", () => {
   it("rounds bbox components for stable keys", () => {

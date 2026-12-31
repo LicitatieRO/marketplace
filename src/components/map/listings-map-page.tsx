@@ -19,10 +19,7 @@ import {
   type MapListingFilterMeta,
 } from "@/lib/map-listing-filter-meta";
 import type { Listing } from "@/lib/types";
-import {
-  normalizeMapBbox,
-  type MapBbox as QueryMapBbox,
-} from "@/lib/map-bounds-query";
+import { MapListingRequests, type MapBbox } from "@/lib/map-bounds-query";
 import type { MapListing } from "@/lib/map-listing-types";
 import { formatEurCompact } from "@/lib/format-eur-compact";
 import { dateTime, money } from "@/lib/format";
@@ -56,7 +53,6 @@ import { buildMapFilterChips } from "@/lib/map-filter-chips";
 import { Feedback, useMutation, usePlatform } from "@/components/platform";
 import { ListingsMapCanvas } from "./listings-map-canvas";
 
-type MapBbox = { west: number; south: number; east: number; north: number };
 
 const DEFAULT_BBOX: MapBbox = {
   west: ROMANIA_BBOX.minLng,
@@ -124,8 +120,7 @@ export function ListingsMapPage({
   useEffect(() => {
     listingsRef.current = listings;
   }, [listings]);
-  const fetchAbortRef = useRef<AbortController | null>(null);
-  const lastFetchedBboxRef = useRef<{ key: string; bounds: MapBbox } | null>(null);
+  const requests = useRef(new MapListingRequests());
   const panFetchCountRef = useRef(0);
   const panFetchResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const MAP_PAN_FETCH_LIMIT = 3;
@@ -201,14 +196,9 @@ export function ListingsMapPage({
   }, [bbox, mobileView, returnFocusToListing, selectedId]);
 
   const fetchListings = useCallback(async (nextBbox: MapBbox) => {
-    const normalized = normalizeMapBbox(nextBbox as QueryMapBbox);
-    const key = `${normalized.west},${normalized.south},${normalized.east},${normalized.north}`;
-    if (key === lastFetchedBboxRef.current?.key) return;
-    lastFetchedBboxRef.current = { key, bounds: nextBbox };
-
-    fetchAbortRef.current?.abort();
-    const controller = new AbortController();
-    fetchAbortRef.current = controller;
+    const request = requests.current.begin(nextBbox);
+    if (!request) return;
+    const { normalized, signal } = request;
     setLoading(true);
     setFetchError(null);
     const clientAtFetch = Date.now();
@@ -220,11 +210,11 @@ export function ListingsMapPage({
         north: String(normalized.north),
       });
       const response = await fetch(`/api/map/listings?${qs.toString()}`, {
-        signal: controller.signal,
+        signal,
       });
-      if (controller.signal.aborted) return;
+      if (signal.aborted) return;
       if (!response.ok) {
-        lastFetchedBboxRef.current = null;
+        requests.current.invalidate();
         setFetchError(
           t(
             "Nu am putut încărca anunțurile pe hartă.",
@@ -237,15 +227,15 @@ export function ListingsMapPage({
         data?: MapListing[];
         serverNowMs?: number;
       };
-      if (controller.signal.aborted) return;
+      if (signal.aborted) return;
       if (typeof json.serverNowMs === "number") {
         setServerClockOffsetMs(json.serverNowMs - clientAtFetch);
         setClientNowMs(clientAtFetch);
       }
       setListings(json.data ?? []);
     } catch {
-      if (controller.signal.aborted) return;
-      lastFetchedBboxRef.current = null;
+      if (signal.aborted) return;
+      requests.current.invalidate();
       setFetchError(
         t(
           "Nu am putut încărca anunțurile pe hartă.",
@@ -253,17 +243,14 @@ export function ListingsMapPage({
         ),
       );
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [t]);
 
-  useEffect(
-    () => () => {
-      fetchAbortRef.current?.abort();
-      lastFetchedBboxRef.current = null;
-    },
-    [],
-  );
+  useEffect(() => {
+    const current = requests.current;
+    return () => current.clear();
+  }, []);
 
   /* eslint-disable react-hooks/set-state-in-effect -- URL hydration */
   useEffect(() => {
@@ -277,7 +264,7 @@ export function ListingsMapPage({
     // Wait until this mount survives cleanup and avoid duplicating a viewport fetch.
     let active = true;
     queueMicrotask(() => {
-      if (active && !lastFetchedBboxRef.current) void fetchListings(DEFAULT_BBOX);
+      if (active && !requests.current.latest) void fetchListings(DEFAULT_BBOX);
     });
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -441,10 +428,9 @@ export function ListingsMapPage({
     );
     setConfirmAmount(null);
     // The viewport may have moved while awaiting the confirmation.
-    const current = lastFetchedBboxRef.current;
-    if (ok && current) {
-      lastFetchedBboxRef.current = null;
-      void fetchListings(current.bounds);
+    if (ok) {
+      const current = requests.current.invalidate();
+      if (current) void fetchListings(current);
     }
   };
 

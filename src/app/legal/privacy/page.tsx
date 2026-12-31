@@ -2,6 +2,12 @@ import { LegalDocument } from "@/components/disclosures/legal-document";
 export const metadata = { title: "Confidențialitate POC" };
 const blocks = [
   {
+    headingRo: "Academie și recompense simulate",
+    headingEn: "Academy and simulated rewards",
+    bodyRo: "În pilot, păstrăm progresul de învățare, activitățile eligibile, lista de dorințe și istoricul recompenselor pentru a calcula soldul și a evita dublarea. Progresul de vizitator expiră după 90 de zile de inactivitate. Asocierea lui cu un cont necesită confirmare. Poți exporta istoricul din Recompense.",
+    bodyEn: "In the pilot we record learning progress, eligible activities, wishes and reward history to calculate balances and prevent duplicates. Guest progress expires after 90 days of inactivity. Combining it with an account requires confirmation. You can export history from Rewards.",
+  },
+  {
     headingRo: "Rolul POC",
     headingEn: "POC role",
     bodyRo:

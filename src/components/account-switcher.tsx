@@ -3,14 +3,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Users } from "lucide-react";
 import { usePlatform } from "@/components/platform";
+import { safeSessionStorageGetItem, safeSessionStorageRemoveItem } from "@/lib/safe-browser-storage";
 import { demoSwitcherChipLabel } from "@/lib/i18n";
 
 const DEMO_PERSONA_KEY = "licitatiero-demo-persona";
 const DUAL_GUEST_VIEW_KEY = "licitatiero-dual-guest-view";
 export type PocPersona = "guest" | "owner" | "buyer" | "dual";
 export function readDualGuestView(): boolean {
-  if (typeof window === "undefined") return false;
-  return sessionStorage.getItem(DUAL_GUEST_VIEW_KEY) === "1";
+  return safeSessionStorageGetItem(DUAL_GUEST_VIEW_KEY) === "1";
 }
 export function AccountSwitcher({
   onPersonaChange,
@@ -42,18 +42,18 @@ export function AccountSwitcher({
       if (!configured) {
         if (persona === "guest") {
           sessionStorage.removeItem(DEMO_PERSONA_KEY);
-          sessionStorage.removeItem(DUAL_GUEST_VIEW_KEY);
+          safeSessionStorageRemoveItem(DUAL_GUEST_VIEW_KEY);
         } else {
           sessionStorage.setItem(DEMO_PERSONA_KEY, persona);
           if (persona !== "dual")
-            sessionStorage.removeItem(DUAL_GUEST_VIEW_KEY);
+            safeSessionStorageRemoveItem(DUAL_GUEST_VIEW_KEY);
         }
         await refreshSession();
         onPersonaChange?.();
         return;
       }
       if (persona === "guest") {
-        sessionStorage.removeItem(DUAL_GUEST_VIEW_KEY);
+        safeSessionStorageRemoveItem(DUAL_GUEST_VIEW_KEY);
         await fetch("/api/auth", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -71,7 +71,7 @@ export function AccountSwitcher({
       const body = await response.json();
       if (!response.ok)
         throw new Error(body.error || "Switch failed");
-      sessionStorage.removeItem(DUAL_GUEST_VIEW_KEY);
+      safeSessionStorageRemoveItem(DUAL_GUEST_VIEW_KEY);
       if (persona === "dual") {
         sessionStorage.setItem(DUAL_GUEST_VIEW_KEY, "1");
       }

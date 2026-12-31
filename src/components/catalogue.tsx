@@ -18,7 +18,7 @@ import {
   Compass,
   X,
 } from "lucide-react";
-import type { Listing, TransactionType } from "@/lib/types";
+import type { Listing } from "@/lib/types";
 import type { ExternalAuctionListing } from "@/lib/types-external-auction";
 import { ExternalAuctionsSection } from "@/components/external-auctions-section";
 import { legalCatalogueAuctionBadge } from "@/lib/bid-copy";
@@ -47,16 +47,13 @@ export function Catalogue({
   externalAuctions?: ExternalAuctionListing[];
   externalReportAnchorListingId?: string;
 }) {
-  const { t, language, setCatalogueMapPath } = usePlatform();
+  const { t, language, setCatalogueMapPath, catalogue } = usePlatform();
   const { startTour } = useProductTour();
-  const [transaction, setTransaction] = useState<TransactionType>("sale");
-  const [query, setQuery] = useState("");
-  const [neighborhood, setNeighborhood] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [rooms, setRooms] = useState("");
-  const [propertyType, setPropertyType] = useState("");
-  const [sort, setSort] = useState("recommended");
-  const [advanced, setAdvanced] = useState(false);
+  const {
+    transaction, setTransaction, query, setQuery, neighborhood, setNeighborhood,
+    maxPrice, setMaxPrice, rooms, setRooms, propertyType, setPropertyType,
+    sort, setSort, advanced, setAdvanced,
+  } = catalogue;
   const neighborhoods = Array.from(
     new Set(listings.map((item) => item.neighborhood)),
   ).sort();
@@ -225,6 +222,14 @@ export function Catalogue({
                 )}
               </span>
               <input
+                inputMode="search"
+                enterKeyHint="search"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                    event.currentTarget.blur();
+                    document.getElementById("results")?.focus();
+                  }
+                }}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={t(
@@ -267,7 +272,7 @@ export function Catalogue({
               onClick={() =>
                 document
                   .getElementById("results")
-                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                  ?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" })
               }
             >
               {t("Descoperă", "Explore")}
@@ -335,7 +340,7 @@ export function Catalogue({
             reportAnchorListingId={externalReportAnchorListingId}
           />
         ) : null}
-        <div id="results" className="results-heading">
+        <div id="results" tabIndex={-1} className="results-heading">
           <div>
             <div className="eyebrow">
               {t("DESCOPERĂ CE ȚI SE POTRIVEȘTE", "FIND YOUR KIND OF PLACE")}
@@ -343,9 +348,12 @@ export function Catalogue({
             <h2>
               {t("Case cu", "Homes with")}{" "}
               <em>{t("posibilități.", "possibilities.")}</em>
-              <span className="result-count">{filtered.length}</span>
+              <span className="result-count" aria-live="polite" aria-atomic="true">{filtered.length}</span>
             </h2>
           </div>
+          <Link className="text-link catalogue-compare" href="/compare">
+            {t("Compară locuințe", "Compare listings")}
+          </Link>
           <label className="sort-control">
             <span>{t("Sortează:", "Sort:")}</span>
             <select

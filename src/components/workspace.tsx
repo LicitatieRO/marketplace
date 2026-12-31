@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -26,6 +26,7 @@ import {
   legalSimulatedAuctionCreatedToast,
   workspaceStatusLabel,
 } from "@/lib/bid-copy";
+import { photoIssue, propertyDraft, restorePropertyDraft } from "@/lib/property-draft";
 import { listingTitle } from "@/lib/i18n";
 import { Feedback, useMutation, usePlatform } from "./platform";
 import { PropertyCard } from "./catalogue";
@@ -302,7 +303,8 @@ export function WorkspaceView({
               </div>
               {editor && (
                 <PropertyEditor
-                  key={editingProperty ? str(editingProperty, "id") : "new"}
+                  key={viewer.id + ":" + (editingProperty ? str(editingProperty, "id") : "new")}
+                  ownerId={viewer.id}
                   property={editingProperty}
                   listings={data.listings}
                   onSaved={async () => {
@@ -1064,11 +1066,13 @@ function statusLabel(status: string, language: Language) {
   return workspaceStatusLabel(status, language);
 }
 function PropertyEditor({
+  ownerId,
   onSaved,
   property,
   listings,
 }: {
   onSaved: () => Promise<void>;
+  ownerId: string;
   property: Row | null;
   listings: Row[];
 }) {
@@ -1077,6 +1081,50 @@ function PropertyEditor({
   const [savedPropertyId, setSavedPropertyId] = useState<string | null>(
     property ? str(property, "id") : null,
   );
+  const editorForm = useRef<HTMLFormElement>(null);
+  const draftKey = "lr:property:" + ownerId + ":" + (property ? str(property, "id") : "new");
+  const [draftMessage, setDraftMessage] = useState("");
+  const [draftAvailable, setDraftAvailable] = useState(false);
+  useEffect(() => {
+    try {
+      const found = !!restorePropertyDraft(sessionStorage.getItem(draftKey));
+      queueMicrotask(() => setDraftAvailable(found));
+    } catch {
+      // Storage is optional. The active form still works without it.
+    }
+  }, [draftKey]);
+  function draftAction(action: "save" | "restore" | "discard") {
+    const form = editorForm.current;
+    if (!form) return;
+    try {
+      if (action === "save") {
+        sessionStorage.setItem(draftKey, JSON.stringify(propertyDraft(new FormData(form))));
+        setDraftAvailable(true);
+        setDraftMessage(t("Ciornă salvată în această filă.", "Draft saved in this tab."));
+      } else if (action === "discard") {
+        sessionStorage.removeItem(draftKey);
+        setDraftAvailable(false);
+        setDraftMessage(t("Ciornă ștearsă.", "Draft deleted."));
+      } else {
+        const fields = restorePropertyDraft(sessionStorage.getItem(draftKey));
+        if (!fields) {
+          sessionStorage.removeItem(draftKey);
+          setDraftAvailable(false);
+          setDraftMessage(t("Ciorna a expirat.", "Draft expired."));
+          return;
+        }
+        for (const [name, value] of Object.entries(fields)) {
+          const field = form.elements.namedItem(name);
+          if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement || field instanceof HTMLTextAreaElement) {
+            field.value = value;
+          }
+        }
+        setDraftMessage(t("Ciornă restaurată. Verifică toate câmpurile.", "Draft restored. Review all fields."));
+      }
+    } catch {
+      setDraftMessage(t("Stocarea în filă nu este disponibilă.", "Tab storage is unavailable."));
+    }
+  }
   const [images, setImages] = useState(
     Array.isArray(property?.image_urls) ? property.image_urls.join("\n") : "",
   );
@@ -1085,22 +1133,9 @@ function PropertyEditor({
   async function upload(file: File | undefined) {
     if (!file) return;
     setUploadError("");
-    if (file.size > 3000000) {
-      setUploadError(
-        t(
-          "Alege o imagine mai mică de 3 MB.",
-          "Choose an image smaller than 3 MB.",
-        ),
-      );
-      return;
-    }
-    if (images.split("\n").filter(Boolean).length >= 12) {
-      setUploadError(
-        t(
-          "Poți adăuga cel mult 12 fotografii.",
-          "You can add up to 12 photos.",
-        ),
-      );
+    const issue = photoIssue(file, images);
+    if (issue) {
+      setUploadError(t(issue.ro, issue.en));
       return;
     }
     setUploading(true);
@@ -1112,29 +1147,28 @@ function PropertyEditor({
         body: form,
       });
       const body = await response.json();
-      if (!response.ok || body.error)
-        throw new Error(
-          body.error ||
-            t(
-              "Fotografia nu a putut fi încărcată.",
-              "The photo could not be uploaded.",
-            ),
-        );
+      if (!response.ok || body.error || !body.data?.url) {
+        setUploadError(t(
+          "Fotografia nu a putut fi încărcată. Alege alt fișier sau încearcă din nou.",
+          "The photo could not be uploaded. Choose another file or retry.",
+        ));
+        return;
+      }
       setImages((previous) =>
         [previous, body.data.url].filter(Boolean).join("\n"),
       );
-    } catch (error) {
-      setUploadError(
-        error instanceof Error
-          ? error.message
-          : t("Încărcarea a eșuat.", "Upload failed."),
-      );
+    } catch {
+      setUploadError(t(
+        "Fotografia nu a fost încărcată. Câmpurile au fost păstrate. Verifică rețeaua și selectează din nou fotografia.",
+        "Upload failed. Your entries are intact. Check your connection and choose the photo again.",
+      ));
     } finally {
       setUploading(false);
     }
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (uploading || mutation.busy) return;
     const form = new FormData(event.currentTarget);
     const sale = Number(form.get("sale")),
       rent = Number(form.get("rent"));
@@ -1180,11 +1214,12 @@ function PropertyEditor({
         )
           return;
       }
+      try { sessionStorage.removeItem(draftKey); } catch { /* No draft storage */ }
       await onSaved();
     }
   }
   return (
-    <form className="editor-panel" onSubmit={submit}>
+    <form className="editor-panel" ref={editorForm} onSubmit={submit}>
       <div className="editor-heading">
         <span className="eyebrow">
           {t("DETALII CARE CONTEAZĂ", "DETAILS THAT MATTER")}
@@ -1194,6 +1229,24 @@ function PropertyEditor({
             ? t("Editează proprietatea", "Edit property")
             : t("O nouă proprietate", "A new property")}
         </h3>
+      </div>
+      <div className="draft-controls">
+        <small>{t(
+          "Opțional, salvează datele de bază în această filă pentru o oră. Adresa, fotografiile și turul nu se salvează.",
+          "Optionally keep basic details in this tab for one hour. Address, photos and tour are excluded.",
+        )}</small>
+        <button type="button" className="text-button" onClick={() => draftAction("save")}>
+          {t("Salvează ciorna", "Save draft")}
+        </button>
+        {draftAvailable && <>
+          <button type="button" className="text-button" onClick={() => draftAction("restore")}>
+            {t("Restaurează ciorna", "Restore draft")}
+          </button>
+          <button type="button" className="text-button" onClick={() => draftAction("discard")}>
+            {t("Șterge ciorna", "Delete draft")}
+          </button>
+        </>}
+        {draftMessage && <small role="status">{draftMessage}</small>}
       </div>
       <div className="form-grid">
         <label className="span-2">
@@ -1370,6 +1423,7 @@ function PropertyEditor({
         )}
         <textarea
           name="images"
+          readOnly={uploading}
           value={images}
           onChange={(event) => setImages(event.target.value)}
           rows={3}
@@ -1408,6 +1462,7 @@ function PropertyEditor({
         <input
           type="file"
           accept="image/jpeg,image/png,image/webp"
+          aria-invalid={!!uploadError}
           disabled={uploading}
           onChange={(event) => {
             void upload(event.target.files?.[0]);

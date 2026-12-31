@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useId } from 'react';
 import type { ComparisonListing, ComparisonQuery } from '@/lib/listing-comparison';
 import { money } from '@/lib/format';
+import { CompareReward } from './use-rewards';
 import { usePlatform } from './platform';
 
 export function ListingComparison({ options, selected, query, sampledAt, unavailable }: { options: ComparisonListing[]; selected: ComparisonListing[]; query: ComparisonQuery; sampledAt: string; unavailable: boolean }) {
@@ -25,7 +26,7 @@ export function ListingComparison({ options, selected, query, sampledAt, unavail
     { key: 'tenancy', label: t('Ocupare declarată', 'Disclosed occupancy'), cell: (item: ComparisonListing) => item.tenancy === 'occupied' ? t('Ocupată', 'Occupied') : item.tenancy === 'vacant' ? t('Liberă', 'Vacant') : t('Nespecificată', 'Unspecified') },
     { key: 'auction', label: t('Licitație simulată · instantaneu', 'Simulated auction · snapshot'), cell: (item: ComparisonListing) => <>{item.auctionMode === 'sealed' ? t('Oferte confidențiale (POC) · ', 'Confidential offers (POC) · ') : item.auctionMode === 'ascending' ? t('Ascendentă (simulată) · ', 'Ascending (simulated) · ') : ''}{auctionState(item)}</> },
   ];
-  return <main id="main" className="workspace-page page-width">
+  return <main id="main" className="workspace-page page-width comparison-page">
     <span className="eyebrow">POC / Simulare</span>
     <h1>{t('Compară locuințe', 'Compare listings')}</h1>
     <p>{t('Alege două sau trei anunțuri publicate. Compară proprietăți diferite sau vânzarea și închirierea aceleiași proprietăți.', 'Choose two or three published listings. Compare different properties or sale and rent of the same property.')}</p>
@@ -48,7 +49,8 @@ export function ListingComparison({ options, selected, query, sampledAt, unavail
     {linked.length > 0 && selected.length >= 2 && <p data-testid="linked-comparison" className="workspace-section">{t('Vânzarea și închirierea marcate se referă la aceeași proprietate fizică. Prețul de vânzare este total; chiria este lunară.', 'The marked sale and rent listings refer to the same physical property. The sale price is a total; rent is monthly.')}</p>}
     {selected.length >= 2 && selected.length <= 3 && <section className="workspace-section">
       <p className="small">{t('Instantaneu la', 'Snapshot at')} <time dateTime={sampledAt}>{snapshotTime} (Europe/Bucharest)</time>. {t('Deschide anunțul pentru ora și eligibilitatea actuale. Comparația nu garantează acceptarea unei oferte și nu estimează randamente.', 'Open a listing for current timing and eligibility. This comparison does not guarantee offer acceptance or estimate returns.')}</p>
-      <div className="max-w-full overflow-x-auto" role="region" tabIndex={0} aria-label={t('Tabel comparativ', 'Comparison table')}>
+      <p className="comparison-hint">{t('Glisează tabelul lateral pentru toate anunțurile.', 'Scroll the table sideways to see every listing.')}</p>
+      <div className="comparison-scroll max-w-full overflow-x-auto" role="region" tabIndex={0} aria-label={t('Tabel comparativ', 'Comparison table')}>
         <table className="w-full min-w-[560px] border-collapse text-left" data-testid="comparison-table">
           <caption className="sr-only">{t('Compararea anunțurilor publicate', 'Published listing comparison')}</caption>
           <thead><tr><th scope="col" className="border-b border-[var(--line)] p-3">{t('Caracteristică', 'Feature')}</th>{selected.map(item => <th scope="col" key={item.id} className={`border-b border-[var(--line)] p-3 ${linked.some(row => row.id === item.id) ? 'bg-[var(--soft)]' : ''}`}>
@@ -57,6 +59,7 @@ export function ListingComparison({ options, selected, query, sampledAt, unavail
           <tbody>{rows.map(row => <tr key={row.key} data-testid={`comparison-${row.key}`}><th scope="row" className="border-b border-[var(--line)] p-3 font-medium">{row.label}</th>{selected.map(item => <td key={item.id} className="border-b border-[var(--line)] p-3 align-top">{row.cell(item)}</td>)}</tr>)}</tbody>
         </table>
       </div>
+      <CompareReward ids={selected.map(item => item.id)} />
     </section>}
     <Link className="text-link" href="/">{t('Înapoi la anunțuri', 'Back to listings')}</Link>
   </main>;

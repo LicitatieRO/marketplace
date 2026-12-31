@@ -4,6 +4,10 @@ Handoff date: 14 November 2026, Europe/Bucharest (EET, UTC+2). Updated for the p
 
 **Restart checklist:** [marketplace#119](https://github.com/LicitatieRO/marketplace/issues/119) — *Restart checklist (after Mon Nov 16 14:32 EET)*. Pickup starts after usage resets Mon 16 Nov 2026, 14:32 Europe/Bucharest (EET, UTC+2).
 
+## Mobile and simulation pilot
+
+See [mobile, Academy and Rewards](runbooks/rewards-pilot.md) for the simulation gates, staff controls, rollback and acceptance checks. Baseline 18b50808 reproduced the same local development failures in deadline, map and rental fixture checks as the candidate. Keep physical-device and authenticated staging acceptance open pending evidence. No live rewards, fulfilment, new provider activation or production deployment.
+
 ## Read in this order
 
 1. This file and [ready-to-paste next-agent prompt](NEXT_AGENT_PROMPT.md).

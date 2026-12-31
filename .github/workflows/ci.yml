@@ -329,6 +329,7 @@ jobs:
         if: steps.classify.outputs.backend-mode != 'skip'
         run: npm run test:e2e:backend
         env:
+          REWARDS_SIMULATION: '1'
           E2E_BACKEND: '1'
           CI: 'true'
           APP_URL: http://localhost:3000

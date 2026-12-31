@@ -280,7 +280,7 @@ export function ListingsMapPage({
     listingSearchParamRef.current = listing;
     if (!listing) return;
     setSelectedId((current) => (current === listing ? current : listing));
-    if (typeof window !== "undefined" && window.innerWidth <= 767) {
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
       setMobileView("map");
     }
   }, [searchParams]);
@@ -579,12 +579,25 @@ export function ListingsMapPage({
 
   return (
     <div className="listings-map-page page-width" data-testid="listings-map-page">
-      <a href="#map-list-panel" className="skip-link">
+      <a href="#map-list-panel" className="skip-link" onClick={() => setMobileView("list")}>
         {t("Sari la listă", "Skip to list")}
       </a>
       <header className="listings-map-toolbar">
         <div className="listings-map-toolbar-head">
           <h1>{t("Hartă licitații", "Auction map")}</h1>
+          <button
+            type="button"
+            className="button secondary listings-map-mobile-toggle"
+            aria-controls="map-list-panel"
+            data-testid="listings-map-mobile-toggle"
+            onClick={() =>
+              setMobileView((v) => (v === "list" ? "map" : "list"))
+            }
+          >
+            {mobileView === "list"
+              ? t(`Hartă · ${visibleListings.length}`, `Map · ${visibleListings.length}`)
+              : t("Listă", "List")}
+          </button>
           <button
             type="button"
             className="button listings-map-settings-chip"
@@ -643,7 +656,7 @@ export function ListingsMapPage({
         className="listings-map-layout"
         data-map-layout-view={mobileView}
       >
-        <aside id="map-list-panel" className="listings-map-list" aria-label={t("Listă proprietăți", "Property list")}>
+        <aside tabIndex={-1} id="map-list-panel" className="listings-map-list" aria-label={t("Listă proprietăți", "Property list")}>
           {visibleListings.length === 0 ? (
             <p>
               {t(
@@ -707,18 +720,6 @@ export function ListingsMapPage({
           )}
         </aside>
         <section className="listings-map-map" data-tour="map-surface">
-          <button
-            type="button"
-            className="listings-map-mobile-toggle"
-            data-testid="listings-map-mobile-toggle"
-            onClick={() =>
-              setMobileView((v) => (v === "list" ? "map" : "list"))
-            }
-          >
-            {mobileView === "list"
-              ? t(`Hartă · ${visibleListings.length}`, `Map · ${visibleListings.length}`)
-              : t("Listă", "List")}
-          </button>
           {mapSurface}
           {selected ? card : null}
         </section>

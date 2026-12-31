@@ -404,6 +404,14 @@ export function ListingDetail({ listing }: { listing: Listing }) {
           </section>
             <ListingTour360 tourUrl={listing.tour_url} />
           </div>
+          <div className="listing-learning-links">
+            <Link href={`/compare?property=${listing.property_id}`} className="text-link">
+              {t("Compară locuințe", "Compare listings")}
+            </Link>
+            <Link href={`/academy?listing=${listing.id}`} className="text-link">
+              {t("Exersează separat în Academie", "Practise separately in Academy")}
+            </Link>
+          </div>
           <section className="detail-section">
             <h3>
               {t(

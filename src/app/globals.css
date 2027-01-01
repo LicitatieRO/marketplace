@@ -1750,6 +1750,7 @@ input::-webkit-inner-spin-button {
   flex-shrink: 0;
 }
 .account-form-wrap {
+  min-width: 0;
   padding: 32px;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -1892,6 +1893,9 @@ input::-webkit-inner-spin-button {
 }
 .text-button.danger {
   color: var(--danger, #b42318);
+}
+.account-signed-in {
+  overflow-wrap: anywhere;
 }
 .account-signed-in > .round-icon {
   margin-bottom: 22px;

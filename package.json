@@ -9,6 +9,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:public:auth": "vitest run tests/unit/auth-oauth.test.ts tests/unit/auth-callback.test.ts tests/unit/mfa- tests/unit/rewards-api.test.ts",
+    "test:public:account": "playwright test tests/e2e/social-login.spec.ts",
     "test:rewards-api": "vitest run tests/unit/rewards-api.test.ts",
     "test:watch": "vitest",
     "test:e2e": "playwright test",

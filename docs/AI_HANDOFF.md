@@ -4,6 +4,10 @@ Handoff date: 14 November 2026, Europe/Bucharest (EET, UTC+2). Updated for the p
 
 **Restart checklist:** [marketplace#119](https://github.com/LicitatieRO/marketplace/issues/119) — *Restart checklist (after Mon Nov 16 14:32 EET)*. Pickup starts after usage resets Mon 16 Nov 2026, 14:32 Europe/Bucharest (EET, UTC+2).
 
+## Account regression tests
+
+Use `npm run test:public:auth` for the isolated OAuth, MFA and rewards API checks. Use `npm run test:public:account` with a clean demo environment for phone and desktop browser tests. The signed-in cases mock the session, workspace and linked identities using synthetic profiles. They cover long display names derived from email addresses and distinguish members, staff awaiting MFA and verified staff. Both suites are discovered by the existing public CI jobs. Never put hosted credentials in the public repository.
+
 ## Mobile and simulation pilot
 
 See [mobile, Academy and Rewards](runbooks/rewards-pilot.md) for the simulation gates, staff controls, rollback and acceptance checks. On the dedicated staging project verify the protected primary URL, project and database bindings before deploying the rewards pilot. Exercise pointer refusal of optional content at step B8 as well as keyboard refusal. See the runbook for isolated lifecycle verification. The clock, map and rental regression cases run against an unconfigured development server. Test them with the auction-clock, map-listings, map-nav-catalogue and marketplace Playwright suites. Use the configured disposable backend for the simulated bid refresh assertion. The provider return tests exercise a mocked exchange. Track live provider callbacks, physical devices and staff MFA on the protected staging project separately. No live rewards, fulfilment, new provider activation or production deployment.

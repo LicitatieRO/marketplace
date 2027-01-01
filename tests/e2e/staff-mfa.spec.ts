@@ -83,6 +83,24 @@ test('staff MFA enrollment, fresh-session challenge, and safe backup-factor remo
     expect(await sessionAal()).toBe('aal2');
     const backup = await enroll();
     await verify(backup);
+
+    // Challenge the backup through the real account UI in a fresh session.
+    expect((await post(page.request, '/api/auth', { action: 'logout' })).status()).toBe(200);
+    expect((await post(page.request, '/api/auth', { action: 'login', email, password })).status()).toBe(200);
+    expect(await sessionAal()).toBe('aal1');
+    await page.goto('/account');
+    const security = page.locator('.account-security');
+    await security.getByRole('button', { name: /Use my authenticator|Am un autentificator/ }).click();
+    await expect(security.getByRole('radio')).toHaveCount(2);
+    await security.locator('input[type="radio"][value="' + backup.id + '"]').check();
+    // Wait for a new TOTP step after enrollment before attempting the challenge.
+    await new Promise((resolve) => setTimeout(resolve, 30_000 - Date.now() % 30_000 + 1_100));
+    await security.locator('input[name="code"]').fill(totpCode(backup.secret));
+    await security.getByRole('button', { name: /Verify session|Verifică sesiunea/ }).click();
+    await expect(security.locator('.security-verified')).toBeVisible();
+    expect(await sessionAal()).toBe('aal2');
+    expect((await page.goto('/founder/outbox'))?.status()).toBe(200);
+
     expect((await mfa({ action: 'unenroll', factorId: primary.id })).status()).toBe(200);
     const remaining = await mfa({ action: 'list' });
     expect(remaining.status()).toBe(200);

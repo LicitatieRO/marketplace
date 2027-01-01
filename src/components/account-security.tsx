@@ -8,7 +8,7 @@ import {
   type MfaTotpFactorRow,
 } from "@/lib/mfa-factor-display";
 import { mfaUnenrollApiErrorMessage } from "@/lib/mfa-unenroll-messages";
-import { MfaUnenrollPicker } from "@/components/mfa-unenroll-picker";
+import { MfaFactorPicker } from "@/components/mfa-factor-picker";
 import { Feedback, usePlatform } from "./platform";
 
 type UnenrollStep = "idle" | "pick" | "confirm";
@@ -17,6 +17,7 @@ export function AccountSecurity() {
   const { t, viewer, refreshSession } = usePlatform();
   const [busy, setBusy] = useState(false);
   const [factor, setFactor] = useState("");
+  const [choices, setChoices] = useState<MfaTotpFactorRow[]>([]);
   const [qr, setQr] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -25,6 +26,13 @@ export function AccountSecurity() {
     [],
   );
   const [unenrollFactor, setUnenrollFactor] = useState("");
+
+  function resetChallenge() {
+    setChoices([]);
+    setFactor("");
+    setQr("");
+    setError("");
+  }
 
   function resetUnenrollFlow() {
     setUnenrollStep("idle");
@@ -71,17 +79,16 @@ export function AccountSecurity() {
             : source,
         );
       } else if (action === "list") {
-        const existing = body.data.totp?.find(
-          (item: { id: string; status: string }) => item.status === "verified",
-        );
-        if (!existing)
+        const verified = verifiedTotpFactors(body.data.totp);
+        if (!verified.length)
           throw new Error(
             t(
               "Nu există un autentificator verificat. Adaugă unul nou.",
               "No verified authenticator found. Add a new one.",
             ),
           );
-        setFactor(existing.id);
+        setChoices(verified);
+        setFactor(verified[0].id);
         setQr("");
       } else if (action === "unenroll") {
         resetUnenrollFlow();
@@ -94,8 +101,7 @@ export function AccountSecurity() {
         );
         await refreshSession();
       } else {
-        setFactor("");
-        setQr("");
+        resetChallenge();
         setMessage(
           t(
             "Autentificare multifactor verificată pentru această sesiune.",
@@ -186,7 +192,8 @@ export function AccountSecurity() {
           </div>
           {unenrollStep === "pick" ? (
             <>
-              <MfaUnenrollPicker
+              <MfaFactorPicker
+                purpose="unenroll"
                 factors={unenrollFactors}
                 selectedId={unenrollFactor}
                 onSelect={setUnenrollFactor}
@@ -275,6 +282,18 @@ export function AccountSecurity() {
         </div>
       ) : factor ? (
         <form onSubmit={verify} className="stack-form">
+          {choices.length > 1 && (
+            <MfaFactorPicker
+              purpose="verify"
+              factors={choices}
+              selectedId={factor}
+              onSelect={(id) => {
+                setFactor(id);
+                setError("");
+              }}
+              disabled={busy}
+            />
+          )}
           {qr && (
             <>
               <p>
@@ -296,7 +315,9 @@ export function AccountSecurity() {
           <label>
             {t("Cod de șase cifre", "Six-digit code")}
             <input
+              key={factor}
               name="code"
+              readOnly={busy}
               inputMode="numeric"
               autoComplete="one-time-code"
               pattern="[0-9]{6}"
@@ -313,10 +334,8 @@ export function AccountSecurity() {
           <button
             type="button"
             className="text-button"
-            onClick={() => {
-              setFactor("");
-              setQr("");
-            }}
+            disabled={busy}
+            onClick={resetChallenge}
           >
             {t("Înapoi", "Back")}
           </button>

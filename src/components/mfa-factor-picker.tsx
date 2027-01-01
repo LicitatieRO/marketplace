@@ -6,12 +6,14 @@ import {
 } from "@/lib/mfa-factor-display";
 import { usePlatform } from "./platform";
 
-export function MfaUnenrollPicker({
+export function MfaFactorPicker({
+  purpose,
   factors,
   selectedId,
   onSelect,
   disabled,
 }: {
+  purpose: "verify" | "unenroll";
   factors: MfaTotpFactorRow[];
   selectedId: string;
   onSelect: (factorId: string) => void;
@@ -22,10 +24,9 @@ export function MfaUnenrollPicker({
   return (
     <fieldset className="mfa-factor-picker">
       <legend>
-        {t(
-          "Alege autentificatorul de eliminat",
-          "Choose which authenticator to remove",
-        )}
+        {purpose === "verify"
+          ? t("Alege autentificatorul", "Choose your authenticator")
+          : t("Alege autentificatorul de eliminat", "Choose which authenticator to remove")}
       </legend>
       <ul className="mfa-factor-list">
         {factors.map((factor) => {
@@ -40,7 +41,7 @@ export function MfaUnenrollPicker({
               <label className="mfa-factor-option">
                 <input
                   type="radio"
-                  name="mfa-unenroll-factor"
+                  name={purpose === "verify" ? "mfa-verify-factor" : "mfa-unenroll-factor"}
                   value={factor.id}
                   checked={selectedId === factor.id}
                   disabled={disabled}

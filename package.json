@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
-    "@supabase/supabase-js": "2.120.1",
+    "@supabase/supabase-js": "2.121.0",
     "leaflet": "^1.9.4",
     "leaflet.markercluster": "^2.0.0",
     "lucide-react": "^1.94.0",

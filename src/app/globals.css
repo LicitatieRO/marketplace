@@ -4373,12 +4373,13 @@ input::-webkit-inner-spin-button {
   margin: auto;
 }
 .mfa-factor-picker {
+  min-width: 0;
   border: none;
   margin: 0;
   padding: 0;
 }
 .mfa-factor-picker legend {
-  font-size: 10px;
+  font-size: 13px;
   color: var(--muted);
   margin-bottom: 10px;
 }
@@ -4389,18 +4390,36 @@ input::-webkit-inner-spin-button {
   display: grid;
   gap: 8px;
 }
-.mfa-factor-option {
+.mfa-factor-picker .mfa-factor-option {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 10px;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  font-size: 10px;
+  gap: 4px 10px;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
   cursor: pointer;
+}
+.mfa-factor-option:has(:checked) {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+.mfa-factor-option input {
+  grid-row: span 2;
+  margin: 0;
+  padding: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
 }
 .mfa-factor-meta {
   grid-column: 2;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 12px;
 }
 .account-security .stack-form .text-button {
   align-self: center;
